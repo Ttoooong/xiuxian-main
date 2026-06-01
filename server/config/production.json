@@ -1,0 +1,16 @@
+{
+  "server": {
+    "port": 3000,
+    "host": "0.0.0.0"
+  },
+  "log": {
+    "level": "warn"
+  },
+  "jwt": {
+    "expiresIn": "2h",
+    "refreshExpiresIn": "30d"
+  },
+  "leaderboard": {
+    "limit": 100
+  }
+}

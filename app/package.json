@@ -1,0 +1,10 @@
+{
+  "name": "xiuxian-app",
+  "version": "1.0.0",
+  "description": "修仙养生录 - Flutter前端",
+  "scripts": {
+    "flutter:dev": "flutter run -d web --web-port 5173",
+    "flutter:build": "flutter build web",
+    "flutter:get": "flutter pub get"
+  }
+}

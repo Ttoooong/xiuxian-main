@@ -1,0 +1,11 @@
+node_modules
+dist
+.git
+*.log
+.env
+.env.*
+!.env.example
+!.env.docker
+coverage
+*.md
+__tests__

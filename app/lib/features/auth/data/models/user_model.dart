@@ -1,0 +1,137 @@
+import 'package:equatable/equatable.dart';
+
+/// 境界模型
+class RealmModel extends Equatable {
+  final int id;
+  final String name;
+  final int level;
+  final double multiplier;
+  final int? requiredTrueQi;
+  final String? description;
+
+  const RealmModel({
+    required this.id,
+    required this.name,
+    required this.level,
+    required this.multiplier,
+    this.requiredTrueQi,
+    this.description,
+  });
+
+  factory RealmModel.fromJson(Map<String, dynamic> json) {
+    return RealmModel(
+      id: json['id'] as int,
+      name: json['name'] as String,
+      level: json['level'] as int,
+      multiplier: (json['multiplier'] as num).toDouble(),
+      requiredTrueQi: json['required_true_qi'] as int?,
+      description: json['description'] as String?,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'level': level,
+      'multiplier': multiplier,
+      'required_true_qi': requiredTrueQi,
+      'description': description,
+    };
+  }
+
+  @override
+  List<Object?> get props => [id, name, level, multiplier, requiredTrueQi, description];
+}
+
+/// 用户模型
+class UserModel extends Equatable {
+  final int id;
+  final String phone;
+  final String nickname;
+  final String? avatar;
+  final RealmModel? realm;
+  final int trueQi;
+  final int totalSteps;
+  final int dailySteps;
+
+  const UserModel({
+    required this.id,
+    required this.phone,
+    required this.nickname,
+    this.avatar,
+    this.realm,
+    this.trueQi = 0,
+    this.totalSteps = 0,
+    this.dailySteps = 0,
+  });
+
+  factory UserModel.fromJson(Map<String, dynamic> json) {
+    return UserModel(
+      id: json['id'] as int,
+      phone: json['phone'] as String? ?? '',
+      nickname: json['nickname'] as String? ?? '',
+      avatar: json['avatar'] as String?,
+      realm: json['realm'] != null ? RealmModel.fromJson(json['realm']) : null,
+      trueQi: json['true_qi'] as int? ?? 0,
+      totalSteps: json['total_steps'] as int? ?? 0,
+      dailySteps: json['daily_steps'] as int? ?? 0,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'phone': phone,
+      'nickname': nickname,
+      'avatar': avatar,
+      'realm': realm?.toJson(),
+      'true_qi': trueQi,
+      'total_steps': totalSteps,
+      'daily_steps': dailySteps,
+    };
+  }
+
+  /// 复制并更新部分字段
+  UserModel copyWith({
+    int? id,
+    String? phone,
+    String? nickname,
+    String? avatar,
+    RealmModel? realm,
+    int? trueQi,
+    int? totalSteps,
+    int? dailySteps,
+  }) {
+    return UserModel(
+      id: id ?? this.id,
+      phone: phone ?? this.phone,
+      nickname: nickname ?? this.nickname,
+      avatar: avatar ?? this.avatar,
+      realm: realm ?? this.realm,
+      trueQi: trueQi ?? this.trueQi,
+      totalSteps: totalSteps ?? this.totalSteps,
+      dailySteps: dailySteps ?? this.dailySteps,
+    );
+  }
+
+  @override
+  List<Object?> get props => [id, phone, nickname, avatar, realm, trueQi, totalSteps, dailySteps];
+}
+
+/// 登录响应
+class LoginResponse {
+  final String token;
+  final String? refreshToken;
+  final UserModel user;
+
+  const LoginResponse({required this.token, this.refreshToken, required this.user});
+
+  factory LoginResponse.fromJson(Map<String, dynamic> json) {
+    return LoginResponse(
+      token: json['token'] as String,
+      refreshToken: json['refreshToken'] as String?,
+      user: UserModel.fromJson(json['user'] as Map<String, dynamic>),
+    );
+  }
+}

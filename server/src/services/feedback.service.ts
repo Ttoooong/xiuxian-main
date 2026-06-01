@@ -1,0 +1,89 @@
+import { feedbackRepository, UserFeedback, CreateFeedbackData } from '../models/feedback.repository';
+import { userRepository } from '../models/user.repository';
+
+export interface FeedbackListResult {
+  feedbacks: UserFeedback[];
+  total: number;
+}
+
+export class FeedbackService {
+  // 创建反馈
+  createFeedback(userId: string, data: CreateFeedbackData): UserFeedback {
+    // 验证反馈类型
+    const validTypes = ['bug', 'suggestion', 'complaint', 'other'];
+    if (!validTypes.includes(data.type)) {
+      throw new Error('无效的反馈类型');
+    }
+
+    // 验证内容长度
+    if (!data.content || data.content.length < 10) {
+      throw new Error('反馈内容至少需要10个字符');
+    }
+
+    if (data.content.length > 1000) {
+      throw new Error('反馈内容不能超过1000个字符');
+    }
+
+    return feedbackRepository.create(userId, data);
+  }
+
+  // 获取用户反馈列表
+  getUserFeedbacks(userId: string, limit: number = 20, offset: number = 0): FeedbackListResult {
+    const feedbacks = feedbackRepository.findByUserId(userId, limit, offset);
+    const total = this.countUserFeedbacks(userId);
+
+    return { feedbacks, total };
+  }
+
+  // 获取反馈详情
+  getFeedback(feedbackId: string, userId: string): UserFeedback {
+    const feedback = feedbackRepository.findById(feedbackId);
+    if (!feedback) {
+      throw new Error('反馈不存在');
+    }
+
+    // 只能查看自己的反馈
+    if (feedback.user_id !== userId) {
+      throw new Error('无权查看此反馈');
+    }
+
+    return feedback;
+  }
+
+  // 删除反馈
+  deleteFeedback(feedbackId: string, userId: string): { success: boolean; message: string } {
+    const feedback = feedbackRepository.findById(feedbackId);
+    if (!feedback) {
+      throw new Error('反馈不存在');
+    }
+
+    if (feedback.user_id !== userId) {
+      throw new Error('无权删除此反馈');
+    }
+
+    // 已处理的反馈不能删除
+    if (feedback.status === 'resolved' || feedback.status === 'closed') {
+      throw new Error('已处理的反馈不能删除');
+    }
+
+    feedbackRepository.delete(feedbackId, userId);
+    return { success: true, message: '反馈已删除' };
+  }
+
+  // 获取反馈类型列表
+  getFeedbackTypes(): { value: string; label: string }[] {
+    return [
+      { value: 'bug', label: 'Bug报告' },
+      { value: 'suggestion', label: '功能建议' },
+      { value: 'complaint', label: '投诉' },
+      { value: 'other', label: '其他' },
+    ];
+  }
+
+  // 统计用户反馈数量
+  private countUserFeedbacks(userId: string): number {
+    return feedbackRepository.countByUserId(userId);
+  }
+}
+
+export const feedbackService = new FeedbackService();

@@ -1,0 +1,43 @@
+{
+  "server": {
+    "port": 3000,
+    "host": "0.0.0.0"
+  },
+  "jwt": {
+    "expiresIn": "2h",
+    "refreshExpiresIn": "30d"
+  },
+  "database": {
+    "type": "sqlite",
+    "path": "./data/xianyang.db"
+  },
+  "qi": {
+    "perStep": 1,
+    "perRunningKm": 1000,
+    "perCyclingKm": 500,
+    "perExerciseMinute": 10,
+    "perCalorie": 5,
+    "perGoodSleep": 500
+  },
+  "tribulation": {
+    "lianqi": 8000,
+    "zhuji": 12000,
+    "jindan": 15000,
+    "yuanying": 20000
+  },
+  "leaderboard": {
+    "limit": 100
+  },
+  "log": {
+    "level": "info"
+  },
+  "payment": {
+    "wechat": {
+      "notifyUrl": "http://localhost:3000/api/v1/payment/callback/wechat"
+    },
+    "alipay": {
+      "notifyUrl": "http://localhost:3000/api/v1/payment/callback/alipay",
+      "gateway": "https://openapi.alipay.com/gateway.do"
+    }
+  }
+}

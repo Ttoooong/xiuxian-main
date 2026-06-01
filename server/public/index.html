@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>修仙养生录 - 修仙养生录</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
+            min-height: 100vh;
+            color: #fff;
+        }
+
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            padding: 40px 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            margin-bottom: 30px;
+            backdrop-filter: blur(10px);
+        }
+
+        .header h1 {
+            font-size: 48px;
+            margin-bottom: 10px;
+            background: linear-gradient(90deg, #00d4ff, #7c3aed);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .header p {
+            font-size: 18px;
+            color: #a0aec0;
+        }
+
+        .card {
+            background: rgba(255, 255, 255, 0.08);
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 20px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .card h2 {
+            font-size: 24px;
+            margin-bottom: 20px;
+            color: #00d4ff;
+        }
+
+        .form-group {
+            margin-bottom: 15px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #a0aec0;
+            font-size: 14px;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            color: #fff;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+
+        .form-group input:focus {
+            outline: none;
+            border-color: #00d4ff;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-bottom: 10px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(90deg, #00d4ff, #7c3aed);
+            color: #fff;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(0, 212, 255, 0.3);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .tab {
+            flex: 1;
+            padding: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            background: transparent;
+            color: #a0aec0;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-size: 16px;
+        }
+
+        .tab.active {
+            background: linear-gradient(90deg, #00d4ff, #7c3aed);
+            color: #fff;
+            border-color: transparent;
+        }
+
+        .tab:hover:not(.active) {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .user-info {
+            display: none;
+        }
+
+        .user-info.active {
+            display: block;
+        }
+
+        .user-card {
+            background: rgba(0, 212, 255, 0.1);
+            border: 1px solid rgba(0, 212, 255, 0.3);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+
+        .user-card h3 {
+            font-size: 20px;
+            margin-bottom: 15px;
+            color: #00d4ff;
+        }
+
+        .stat-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        .stat-item {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            padding: 15px;
+            text-align: center;
+        }
+
+        .stat-item .value {
+            font-size: 28px;
+            font-weight: bold;
+            color: #00d4ff;
+            margin-bottom: 5px;
+        }
+
+        .stat-item .label {
+            font-size: 14px;
+            color: #a0aec0;
+        }
+
+        .message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: none;
+        }
+
+        .message.error {
+            display: block;
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #fc8181;
+        }
+
+        .message.success {
+            display: block;
+            background: rgba(72, 187, 120, 0.2);
+            border: 1px solid rgba(72, 187, 120, 0.4);
+            color: #68d391;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            display: none;
+        }
+
+        .loading.active {
+            display: block;
+        }
+
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top: 4px solid #00d4ff;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .nav-tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .nav-tab {
+            padding: 10px 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            color: #a0aec0;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .nav-tab.active {
+            background: rgba(0, 212, 255, 0.2);
+            border-color: #00d4ff;
+            color: #00d4ff;
+        }
+
+        .nav-tab:hover:not(.active) {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .section {
+            display: none;
+        }
+
+        .section.active {
+            display: block;
+        }
+
+        .feature-list {
+            display: grid;
+            gap: 15px;
+        }
+
+        .feature-item {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 10px;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            transition: all 0.3s;
+        }
+
+        .feature-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            transform: translateX(5px);
+        }
+
+        .feature-item h4 {
+            font-size: 18px;
+            margin-bottom: 5px;
+        }
+
+        .feature-item p {
+            font-size: 14px;
+            color: #a0aec0;
+        }
+
+        .feature-value {
+            font-size: 24px;
+            font-weight: bold;
+            color: #00d4ff;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🧘 修仙养生录</h1>
+            <p>健康修仙，养生延年</p>
+        </div>
+
+        <!-- 消息提示 -->
+        <div id="message" class="message"></div>
+
+        <!-- 加载动画 -->
+        <div id="loading" class="loading">
+            <div class="spinner"></div>
+            <p>加载中...</p>
+        </div>
+
+        <!-- 登录/注册区域 -->
+        <div id="auth-section" class="card">
+            <h2>🔐 用户认证</h2>
+
+            <div class="tabs">
+                <button class="tab active" onclick="switchTab('login')">登录</button>
+                <button class="tab" onclick="switchTab('register')">注册</button>
+            </div>
+
+            <!-- 登录表单 -->
+            <form id="login-form" onsubmit="handleLogin(event)">
+                <div class="form-group">
+                    <label>用户名</label>
+                    <input type="text" name="username" placeholder="请输入用户名" required>
+                </div>
+                <div class="form-group">
+                    <label>密码</label>
+                    <input type="password" name="password" placeholder="请输入密码" required>
+                </div>
+                <button type="submit" class="btn btn-primary">登录</button>
+            </form>
+
+            <!-- 注册表单 -->
+            <form id="register-form" style="display: none;" onsubmit="handleRegister(event)">
+                <div class="form-group">
+                    <label>用户名 <span style="color: #fc8181; font-size: 12px;">(仅支持英文和数字，2-30字符)</span></label>
+                    <input type="text" name="username" placeholder="请输入英文或数字的用户名" required>
+                </div>
+                <div class="form-group">
+                    <label>密码 <span style="color: #fc8181; font-size: 12px;">(至少6个字符)</span></label>
+                    <input type="password" name="password" placeholder="请输入密码" required>
+                </div>
+                <div class="form-group">
+                    <label>昵称 <span style="color: #a0aec0; font-size: 12px;">(可选)</span></label>
+                    <input type="text" name="nickname" placeholder="请输入昵称（可选）">
+                </div>
+                <button type="submit" class="btn btn-primary">注册</button>
+            </form>
+        </div>
+
+        <!-- 用户信息区域 -->
+        <div id="user-section" class="user-info">
+            <div class="card">
+                <h2>👤 用户中心</h2>
+
+                <div class="nav-tabs">
+                    <button class="nav-tab active" onclick="switchSection('profile')">个人信息</button>
+                    <button class="nav-tab" onclick="switchSection('stats')">数据统计</button>
+                    <button class="nav-tab" onclick="switchSection('features')">功能模块</button>
+                </div>
+
+                <!-- 个人资料 -->
+                <div id="profile-section" class="section active">
+                    <div class="user-card">
+                        <h3 id="user-nickname">修仙者</h3>
+                        <p>境界：<span id="user-realm">凡人</span></p>
+                    </div>
+
+                    <div class="stat-grid">
+                        <div class="stat-item">
+                            <div class="value" id="stat-total-qi">0</div>
+                            <div class="label">累计真气</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="value" id="stat-current-qi">0</div>
+                            <div class="label">当前真气</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="value" id="stat-stones">0</div>
+                            <div class="label">灵石</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="value" id="stat-breakthrough">0</div>
+                            <div class="label">突破次数</div>
+                        </div>
+                    </div>
+
+                    <button onclick="logout()" class="btn btn-secondary" style="margin-top: 20px;">退出登录</button>
+                </div>
+
+                <!-- 数据统计 -->
+                <div id="stats-section" class="section">
+                    <div class="stat-grid">
+                        <div class="stat-item">
+                            <div class="value" id="stat-steps">0</div>
+                            <div class="label">今日步数</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="value" id="stat-running">0</div>
+                            <div class="label">跑步里程(km)</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="value" id="stat-exercise">0</div>
+                            <div class="label">运动时长(分钟)</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="value" id="stat-sleep">0</div>
+                            <div class="label">睡眠时长(小时)</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 功能模块 -->
+                <div id="features-section" class="section">
+                    <div class="feature-list">
+                        <div class="feature-item">
+                            <div>
+                                <h4>📊 健康数据同步</h4>
+                                <p>同步步数、跑步、睡眠等健康数据</p>
+                            </div>
+                            <button class="btn btn-secondary" onclick="syncHealthData()">同步</button>
+                        </div>
+                        <div class="feature-item">
+                            <div>
+                                <h4>⚔️ 天劫挑战</h4>
+                                <p>渡劫突破，提升境界</p>
+                            </div>
+                            <button class="btn btn-secondary" onclick="startTrial()">开始</button>
+                        </div>
+                        <div class="feature-item">
+                            <div>
+                                <h4>🏛️ 宗门系统</h4>
+                                <p>加入宗门，共同修炼</p>
+                            </div>
+                            <button class="btn btn-secondary" onclick="viewSect()">查看</button>
+                        </div>
+                        <div class="feature-item">
+                            <div>
+                                <h4>📜 任务系统</h4>
+                                <p>完成任务，获取奖励</p>
+                            </div>
+                            <button class="btn btn-secondary" onclick="viewTasks()">查看</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:3000/api/v1';
+        let token = localStorage.getItem('token');
+
+        // 页面加载时检查登录状态
+        document.addEventListener('DOMContentLoaded', () => {
+            if (token) {
+                showUserSection();
+                loadUserProfile();
+            }
+        });
+
+        // 切换标签页
+        function switchTab(tab) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+
+            if (tab === 'login') {
+                document.getElementById('login-form').style.display = 'block';
+                document.getElementById('register-form').style.display = 'none';
+            } else {
+                document.getElementById('login-form').style.display = 'none';
+                document.getElementById('register-form').style.display = 'block';
+            }
+        }
+
+        // 切换功能区
+        function switchSection(section) {
+            document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+
+            event.target.classList.add('active');
+            document.getElementById(`${section}-section`).classList.add('active');
+
+            if (section === 'stats') {
+                loadDailyStats();
+            }
+        }
+
+        // 显示消息
+        function showMessage(text, type) {
+            const msg = document.getElementById('message');
+            msg.textContent = text;
+            msg.className = `message ${type}`;
+            setTimeout(() => {
+                msg.className = 'message';
+                msg.style.display = 'none';
+            }, 5000);
+        }
+
+        // 显示加载
+        function showLoading() {
+            document.getElementById('loading').classList.add('active');
+        }
+
+        // 隐藏加载
+        function hideLoading() {
+            document.getElementById('loading').classList.remove('active');
+        }
+
+        // 注册
+        async function handleRegister(event) {
+            event.preventDefault();
+            showLoading();
+
+            const form = event.target;
+            const username = form.username.value;
+            const password = form.password.value;
+            const nickname = form.nickname.value || username;
+
+            // 前端验证
+            if (username.length < 2 || username.length > 30) {
+                showMessage('用户名长度需要在 2-30 个字符之间', 'error');
+                hideLoading();
+                return;
+            }
+
+            if (!/^[a-zA-Z0-9]+$/.test(username)) {
+                showMessage('用户名只能包含字母和数字，不能包含中文或特殊字符', 'error');
+                hideLoading();
+                return;
+            }
+
+            if (password.length < 6) {
+                showMessage('密码至少需要 6 个字符', 'error');
+                hideLoading();
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE}/auth/register`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ username, password, nickname })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    showMessage('注册成功！请登录', 'success');
+                    switchTab('login');
+                    form.reset();
+                } else {
+                    // 显示详细错误信息
+                    let errorMsg = data.message || '注册失败';
+                    if (data.errors && data.errors.length > 0) {
+                        errorMsg = data.errors[0];
+                    }
+                    showMessage(errorMsg, 'error');
+                }
+            } catch (error) {
+                showMessage('网络错误，请确保后端服务已启动', 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // 登录
+        async function handleLogin(event) {
+            event.preventDefault();
+            showLoading();
+
+            const form = event.target;
+            const username = form.username.value;
+            const password = form.password.value;
+
+            try {
+                const response = await fetch(`${API_BASE}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ username, password })
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    token = data.data.token;
+                    localStorage.setItem('token', token);
+                    localStorage.setItem('username', username);
+                    showMessage('登录成功！', 'success');
+                    showUserSection();
+                    loadUserProfile();
+                } else {
+                    showMessage(data.message || '登录失败', 'error');
+                }
+            } catch (error) {
+                showMessage('网络错误，请确保后端服务已启动', 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // 退出登录
+        function logout() {
+            token = null;
+            localStorage.removeItem('token');
+            localStorage.removeItem('username');
+            document.getElementById('auth-section').style.display = 'block';
+            document.getElementById('user-section').classList.remove('active');
+            showMessage('已退出登录', 'success');
+        }
+
+        // 显示用户区域
+        function showUserSection() {
+            document.getElementById('auth-section').style.display = 'none';
+            document.getElementById('user-section').classList.add('active');
+        }
+
+        // 加载用户资料
+        async function loadUserProfile() {
+            try {
+                const response = await fetch(`${API_BASE}/user/profile`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const user = data.data || {};
+
+                    document.getElementById('user-nickname').textContent = user.nickname || user.username || '修仙者';
+                    document.getElementById('user-realm').textContent = user.realm_name || '凡人';
+
+                    const cultivation = user.cultivation || {};
+                    document.getElementById('stat-total-qi').textContent = cultivation.total_qi || 0;
+                    document.getElementById('stat-current-qi').textContent = cultivation.current_qi || 0;
+                    document.getElementById('stat-stones').textContent = cultivation.stones || 0;
+                    document.getElementById('stat-breakthrough').textContent = cultivation.breakthrough_count || 0;
+                }
+            } catch (error) {
+                console.error('加载用户资料失败:', error);
+            }
+        }
+
+        // 加载每日数据
+        async function loadDailyStats() {
+            try {
+                const response = await fetch(`${API_BASE}/true-qi/overview`, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const overview = data.data || {};
+                    const today = overview.today || {};
+                    const weekly = overview.weekly || {};
+
+                    document.getElementById('stat-steps').textContent = weekly.steps || 0;
+                    document.getElementById('stat-running').textContent = (weekly.running_km || 0).toFixed(1);
+                    document.getElementById('stat-exercise').textContent = weekly.exercise_minutes || 0;
+                    document.getElementById('stat-sleep').textContent = (weekly.sleep_hours || 0).toFixed(1);
+                }
+            } catch (error) {
+                console.error('加载每日数据失败:', error);
+            }
+        }
+
+        // 同步健康数据
+        async function syncHealthData() {
+            showLoading();
+            try {
+                const response = await fetch(`${API_BASE}/health/sync`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        steps: Math.floor(Math.random() * 5000) + 1000,
+                        running_distance: (Math.random() * 5).toFixed(1),
+                        exercise_duration: Math.floor(Math.random() * 60),
+                        sleep_hours: (Math.random() * 3 + 6).toFixed(1)
+                    })
+                });
+
+                if (response.ok) {
+                    showMessage('健康数据同步成功！', 'success');
+                    loadDailyStats();
+                } else {
+                    showMessage('同步失败，请稍后重试', 'error');
+                }
+            } catch (error) {
+                showMessage('网络错误', 'error');
+            } finally {
+                hideLoading();
+            }
+        }
+
+        // 天劫挑战
+        function startTrial() {
+            showMessage('天劫系统开发中...', 'success');
+        }
+
+        // 查看宗门
+        function viewSect() {
+            showMessage('宗门系统开发中...', 'success');
+        }
+
+        // 查看任务
+        function viewTasks() {
+            showMessage('任务系统开发中...', 'success');
+        }
+    </script>
+</body>
+</html>

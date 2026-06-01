@@ -1,0 +1,17 @@
+{
+  "server": {
+    "port": 3001,
+    "host": "0.0.0.0"
+  },
+  "log": {
+    "level": "error"
+  },
+  "database": {
+    "type": "sqlite",
+    "path": ":memory:"
+  },
+  "jwt": {
+    "expiresIn": "1h",
+    "refreshExpiresIn": "7d"
+  }
+}

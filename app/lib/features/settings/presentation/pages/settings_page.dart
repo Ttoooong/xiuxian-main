@@ -24,9 +24,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   bool _isLoading = true;
   bool _notifications = true;
-  bool _sound = true;
-  bool _vibration = true;
-  String _language = 'zh';
+  bool _tribulationReminder = true;
+  bool _friendRequestNotify = true;
+  String _language = 'zh_CN';
   String _version = '';
 
   @override
@@ -42,8 +42,8 @@ class _SettingsPageState extends State<SettingsPage> {
       if (mounted) {
         setState(() {
           _notifications = settings.notifications;
-          _sound = settings.sound;
-          _vibration = settings.vibration;
+          _tribulationReminder = settings.tribulationReminder;
+          _friendRequestNotify = settings.friendRequestNotify;
           _language = settings.language;
           _isLoading = false;
         });
@@ -64,8 +64,8 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       await _settingsApi.updateSettings(SettingsModel(
         notifications: _notifications,
-        sound: _sound,
-        vibration: _vibration,
+        tribulationReminder: _tribulationReminder,
+        friendRequestNotify: _friendRequestNotify,
         language: _language,
       ));
       if (mounted) {
@@ -106,22 +106,22 @@ class _SettingsPageState extends State<SettingsPage> {
                     onChanged: (v) => setState(() => _notifications = v),
                   ),
                   SwitchListTile(
-                    title: const Text('声音'),
-                    subtitle: const Text('通知声音'),
-                    value: _sound,
-                    onChanged: (v) => setState(() => _sound = v),
+                    title: const Text('天劫提醒'),
+                    subtitle: const Text('天劫降临时推送提醒'),
+                    value: _tribulationReminder,
+                    onChanged: (v) => setState(() => _tribulationReminder = v),
                   ),
                   SwitchListTile(
-                    title: const Text('震动'),
-                    subtitle: const Text('通知震动'),
-                    value: _vibration,
-                    onChanged: (v) => setState(() => _vibration = v),
+                    title: const Text('好友请求通知'),
+                    subtitle: const Text('收到好友请求时推送'),
+                    value: _friendRequestNotify,
+                    onChanged: (v) => setState(() => _friendRequestNotify = v),
                   ),
                 ]),
                 _buildSection('通用', [
                   ListTile(
                     title: const Text('语言'),
-                    subtitle: Text('${_language == 'zh' ? '中文' : 'English'}（多语言支持即将上线）'),
+                    subtitle: Text('${_language.startsWith('zh') ? '中文' : 'English'}（多语言支持即将上线）'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
                       ScaffoldMessenger.of(context).showSnackBar(

@@ -1,21 +1,28 @@
 import dotenv from 'dotenv';
 import path from 'path';
+import crypto from 'crypto';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
 // 验证必需的安全配置
 function validateSecurityConfig(): void {
-  const jwtSecret = process.env.JWT_SECRET || 'default-secret-key';
+  const jwtSecret = process.env.JWT_SECRET;
 
-  if (process.env.NODE_ENV === 'production') {
-    if (!process.env.JWT_SECRET) {
+  if (!jwtSecret) {
+    if (process.env.NODE_ENV === 'production') {
       throw new Error('FATAL: JWT_SECRET environment variable is required in production');
     }
+    console.warn('WARNING: JWT_SECRET not set. Using random secret (tokens will be invalidated on restart).');
+  } else {
     if (jwtSecret.length < 32) {
-      throw new Error('FATAL: JWT_SECRET must be at least 32 characters in production');
+      const msg = 'FATAL: JWT_SECRET must be at least 32 characters';
+      if (process.env.NODE_ENV === 'production') throw new Error(msg);
+      console.warn(`WARNING: ${msg}`);
     }
-    if (jwtSecret === 'default-secret-key' || jwtSecret === 'your-secret-key') {
-      throw new Error('FATAL: JWT_SECRET cannot be a default or placeholder value in production');
+    if (jwtSecret === 'default-secret-key' || jwtSecret === 'your-secret-key' || jwtSecret === 'dev-only-secret-key-do-not-use-in-production') {
+      const msg = 'FATAL: JWT_SECRET cannot be a default or placeholder value';
+      if (process.env.NODE_ENV === 'production') throw new Error(msg);
+      console.warn(`WARNING: ${msg}`);
     }
   }
 
@@ -34,7 +41,7 @@ export const config = {
 
   // JWT 配置
   jwt: {
-    secret: process.env.JWT_SECRET || 'dev-only-secret-key-do-not-use-in-production',
+    secret: process.env.JWT_SECRET || crypto.randomBytes(48).toString('base64'),
     expiresIn: process.env.JWT_EXPIRES_IN || '2h',
     refreshExpiresIn: process.env.JWT_REFRESH_EXPIRES_IN || '30d',
   },

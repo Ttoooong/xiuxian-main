@@ -1,4 +1,5 @@
 import db from './database';
+import crypto from 'crypto';
 
 export interface Migration {
   version: number;
@@ -17,6 +18,10 @@ const migrations: Migration[] = [
       } catch {
         // Column may already exist
       }
+    },
+    down: () => {
+      // SQLite 不支持 DROP COLUMN（< 3.35），回滚需重建表
+      console.log('Migration 1 rollback: requires table rebuild, skipping');
     },
   },
   {
@@ -60,12 +65,19 @@ const migrations: Migration[] = [
         // Columns may already exist
       }
     },
+    down: () => {
+      console.log('Migration 2 rollback: requires table rebuild, skipping');
+    },
   },
   {
     version: 3,
     name: 'add_monthly_tasks_and_rich_task_system',
     up: () => {
       try {
+        // 备份旧任务数据，防止丢失
+        db.exec(`CREATE TABLE IF NOT EXISTS tasks_backup_v3 AS SELECT * FROM tasks`);
+        db.exec(`CREATE TABLE IF NOT EXISTS user_tasks_backup_v3 AS SELECT * FROM user_tasks`);
+
         // Delete old tasks and user_tasks to replace with new rich task system
         db.exec(`DELETE FROM user_tasks`);
         db.exec(`DELETE FROM tasks`);
@@ -106,6 +118,33 @@ const migrations: Migration[] = [
         console.log('Migration v3 warning:', e);
       }
     },
+    down: () => {
+      // 从备份表恢复旧任务数据
+      try {
+        db.exec(`DELETE FROM user_tasks`);
+        db.exec(`DELETE FROM tasks`);
+        db.exec(`INSERT INTO tasks SELECT * FROM tasks_backup_v3`);
+        db.exec(`INSERT INTO user_tasks SELECT * FROM user_tasks_backup_v3`);
+        db.exec(`DROP TABLE IF EXISTS tasks_backup_v3`);
+        db.exec(`DROP TABLE IF EXISTS user_tasks_backup_v3`);
+      } catch (e) {
+        console.log('Migration 3 rollback warning:', e);
+      }
+    },
+  },
+  {
+    version: 4,
+    name: 'add_quantity_to_orders',
+    up: () => {
+      try {
+        db.exec(`ALTER TABLE orders ADD COLUMN quantity INTEGER DEFAULT 1`);
+      } catch {
+        // Column may already exist
+      }
+    },
+    down: () => {
+      console.log('Migration 4 rollback: requires table rebuild, skipping');
+    },
   },
 ];
 
@@ -133,6 +172,7 @@ export function runMigrations(): void {
   while (appliedStmt.step()) {
     appliedVersions.add(appliedStmt.getAsObject().version as number);
   }
+  appliedStmt.free();
 
   for (const migration of migrations) {
     if (!appliedVersions.has(migration.version)) {
@@ -148,7 +188,9 @@ export function getCurrentVersion(): number {
   const stmt = db.prepare('SELECT MAX(version) as version FROM schema_migrations');
   if (stmt.step()) {
     const result = stmt.getAsObject();
+    stmt.free();
     return (result.version as number) || 0;
   }
+  stmt.free();
   return 0;
 }

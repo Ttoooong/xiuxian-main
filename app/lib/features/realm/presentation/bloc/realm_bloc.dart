@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../data/services/realm_api_service.dart';
@@ -38,7 +39,7 @@ class RealmBloc extends Bloc<RealmEvent, RealmState> {
         userRealm: results[2] as UserRealm?,
       ));
     } catch (e) {
-      emit(RealmError(e.toString()));
+      emit(const RealmError('操作失败，请重试'));
     }
   }
 
@@ -58,12 +59,13 @@ class RealmBloc extends Bloc<RealmEvent, RealmState> {
         previousData: currentState,
       ));
 
-      // 突破成功后重新加载数据以获取最新状态
+      // 突破成功后延迟刷新，让 UI 有机会展示成功状态
       if (result.success) {
+        await Future.delayed(const Duration(milliseconds: 500));
         await _reloadData(emit);
       }
     } catch (e) {
-      emit(RealmError(e.toString()));
+      emit(const RealmError('操作失败，请重试'));
       // 恢复之前的状态
       emit(currentState);
     }
@@ -90,7 +92,7 @@ class RealmBloc extends Bloc<RealmEvent, RealmState> {
         await _reloadData(emit);
       }
     } catch (e) {
-      emit(RealmError(e.toString()));
+      emit(const RealmError('操作失败，请重试'));
       // 恢复之前的状态
       emit(currentState);
     }
@@ -110,8 +112,8 @@ class RealmBloc extends Bloc<RealmEvent, RealmState> {
         allRealms: results[1] as List<RealmConfig>,
         userRealm: results[2] as UserRealm?,
       ));
-    } catch (_) {
-      // 重新加载失败时不改变当前状态
+    } catch (e) {
+      debugPrint('重新加载境界数据失败: $e');
     }
   }
 }

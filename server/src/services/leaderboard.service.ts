@@ -2,6 +2,7 @@ import db from '../models/database';
 import { userRepository } from '../models/user.repository';
 import { dailyQiRepository } from '../models/daily-qi.repository';
 import { LeaderboardType } from '../types';
+import { ValidationError } from '../utils/errors';
 
 export interface LeaderboardEntry {
   rank: number;
@@ -63,10 +64,11 @@ export class LeaderboardService {
     }
     
     if (this.cache.size > this.MAX_CACHE_SIZE) {
+      // 保留最晚过期的条目，删除最早过期的
       const entries = Array.from(this.cache.entries())
         .sort((a, b) => b[1].expireAt - a[1].expireAt)
         .slice(this.MAX_CACHE_SIZE);
-      
+
       for (const [key] of entries) {
         this.cache.delete(key);
         removed++;
@@ -276,11 +278,12 @@ export class LeaderboardService {
   // 获取月道榜
   getMonthlyLeaderboard(year?: number, month?: number, limit: number = 100, offset: number = 0): LeaderboardResult {
     const today = new Date();
-    const targetYear = year || today.getFullYear();
-    const targetMonth = month || (today.getMonth() + 1);
+    const targetYear = year || today.getUTCFullYear();
+    const targetMonth = month || (today.getUTCMonth() + 1);
 
     const startDate = `${targetYear}-${String(targetMonth).padStart(2, '0')}-01`;
-    const endDate = `${targetYear}-${String(targetMonth).padStart(2, '0')}-31`;
+    const lastDay = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
+    const endDate = `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
     const cacheKey = this.getCacheKey(LeaderboardType.MONTHLY, { year: targetYear, month: targetMonth, limit, offset });
     const cached = this.getFromCache(cacheKey);
@@ -394,10 +397,11 @@ export class LeaderboardService {
 
       case LeaderboardType.MONTHLY: {
         const now = new Date();
-        const year = now.getFullYear();
-        const month = now.getMonth() + 1;
+        const year = now.getUTCFullYear();
+        const month = now.getUTCMonth() + 1;
         const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-        const endDate = `${year}-${String(month).padStart(2, '0')}-31`;
+        const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+        const endDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
         const userMonthly = db.prepare(`
           SELECT SUM(qi_earned) as total_qi FROM daily_qi_records
@@ -451,23 +455,23 @@ export class LeaderboardService {
       case LeaderboardType.MONTHLY:
         return this.getMonthlyLeaderboard(options.year, options.month, limit, offset);
       default:
-        throw new Error(`Unknown leaderboard type: ${type}`);
+        throw new ValidationError(`Unknown leaderboard type: ${type}`);
     }
   }
 
   // 获取本周开始日期
   private getWeekStart(date: Date): string {
     const d = new Date(date);
-    const day = d.getDay();
-    const diff = d.getDate() - day + (day === 0 ? -6 : 1); // 周一为本周开始
-    d.setDate(diff);
+    const day = d.getUTCDay();
+    const diff = d.getUTCDate() - day + (day === 0 ? -6 : 1); // 周一为本周开始
+    d.setUTCDate(diff);
     return d.toISOString().split('T')[0];
   }
 
   // 获取本周结束日期
   private getWeekEnd(weekStart: Date): string {
     const d = new Date(weekStart);
-    d.setDate(d.getDate() + 6);
+    d.setUTCDate(d.getUTCDate() + 6);
     return d.toISOString().split('T')[0];
   }
 

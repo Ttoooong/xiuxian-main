@@ -119,10 +119,11 @@ class _AuthInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    // 登录、注册接口不需要 Token
+    // 登录、注册、刷新Token接口不需要 Token
     final isAuthPath = options.path.contains('/auth/login') ||
         options.path.contains('/auth/register') ||
-        options.path.contains('/auth/sms');
+        options.path.contains('/auth/sms') ||
+        options.path.contains('/auth/refresh-token');
 
     if (!isAuthPath) {
       final token = await _secureStorage.getToken();
@@ -166,8 +167,8 @@ class _AuthInterceptor extends Interceptor {
 
           if (response.statusCode == 200 && response.data['code'] == 0) {
             final data = response.data['data'];
-            final newToken = data['token'] as String;
-            final newRefreshToken = data['refreshToken'] as String?;
+            final newToken = (data['accessToken'] ?? data['token']) as String;
+            final newRefreshToken = (data['refreshToken'] ?? data['refresh_token']) as String?;
 
             await _secureStorage.saveToken(newToken);
             if (newRefreshToken != null) {
@@ -186,6 +187,8 @@ class _AuthInterceptor extends Interceptor {
           if (!_refreshCompleter!.isCompleted) {
             _refreshCompleter!.completeError(e);
           }
+          // 刷新失败，立即清除 Token（包括等待中的请求）
+          await _secureStorage.clearAll();
         } finally {
           _refreshCompleter = null;
         }
@@ -197,22 +200,4 @@ class _AuthInterceptor extends Interceptor {
 
     handler.next(err);
   }
-}
-
-/// API 错误
-class ApiException implements Exception {
-  final int code;
-  final String message;
-
-  ApiException({required this.code, required this.message});
-
-  factory ApiException.fromResponse(Map<String, dynamic> response) {
-    return ApiException(
-      code: response['code'] ?? -1,
-      message: response['message'] ?? '未知错误',
-    );
-  }
-
-  @override
-  String toString() => 'ApiException: [$code] $message';
 }

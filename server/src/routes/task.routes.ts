@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { taskController } from '../controllers/task.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
+import { validate, syncProgressSchema } from '../validators';
 
 const router = Router();
 
@@ -24,6 +25,6 @@ router.get('/achievements/mine', taskController.getUserAchievements.bind(taskCon
 router.post('/achievements/:achievementId/claim', taskController.claimAchievementReward.bind(taskController));
 
 // 同步进度
-router.post('/sync-progress', taskController.syncProgress.bind(taskController));
+router.post('/sync-progress', validate(syncProgressSchema), taskController.syncProgress.bind(taskController));
 
 export default router;

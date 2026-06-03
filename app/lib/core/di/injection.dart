@@ -87,8 +87,8 @@ void _registerAuthModule() {
     ),
   );
 
-  // BLoC - 每次使用创建新实例
-  getIt.registerFactory<AuthBloc>(
+  // BLoC - 全局单例，所有页面共享同一实例
+  getIt.registerLazySingleton<AuthBloc>(
     () => AuthBloc(authRepository: getIt<AuthRepository>()),
   );
 }
@@ -118,6 +118,7 @@ void _registerHealthModule() {
     () => AutoSyncService(
       deviceService: getIt<HealthDeviceService>(),
       apiService: getIt<HealthApiService>(),
+      achievementApiService: getIt<AchievementApiService>(),
     ),
   );
 

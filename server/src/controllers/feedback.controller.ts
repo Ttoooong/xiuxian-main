@@ -25,8 +25,8 @@ export class FeedbackController {
   getUserFeedbacks(req: Request, res: Response, next: NextFunction): void {
     try {
       const userId = req.userId!;
-      const limit = parseInt(req.query.limit as string) || 20;
-      const offset = parseInt(req.query.offset as string) || 0;
+      const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 20, 1), 100);
+      const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);
 
       const result = feedbackService.getUserFeedbacks(userId, limit, offset);
 

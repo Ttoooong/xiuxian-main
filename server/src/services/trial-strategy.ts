@@ -207,12 +207,12 @@ export class DifficultyCalculator {
   private getUserTrialStats(userId: string): { successRate: number; totalTrials: number } {
     const total = db.get(`
       SELECT COUNT(*) as count FROM user_heaven_trials
-      WHERE user_id = ? AND status IN ('success', 'failed')
+      WHERE user_id = ? AND status IN ('success', 'failed', 'rewarded')
     `, [userId]) as { count: number } || { count: 0 };
 
     const success = db.get(`
       SELECT COUNT(*) as count FROM user_heaven_trials
-      WHERE user_id = ? AND status = 'success'
+      WHERE user_id = ? AND status IN ('success', 'rewarded')
     `, [userId]) as { count: number } || { count: 0 };
 
     return {
@@ -224,7 +224,7 @@ export class DifficultyCalculator {
   private getConsecutiveFails(userId: string): number {
     const recentTrials = db.all(`
       SELECT status FROM user_heaven_trials
-      WHERE user_id = ? AND status IN ('success', 'failed')
+      WHERE user_id = ? AND status IN ('success', 'failed', 'rewarded')
       ORDER BY created_at DESC
       LIMIT 5
     `, [userId]) as { status: string }[];
@@ -234,6 +234,7 @@ export class DifficultyCalculator {
       if (trial.status === 'failed') {
         consecutiveFails++;
       } else {
+        // 'success' 和 'rewarded' 都视为成功，中断连续失败链
         break;
       }
     }
@@ -393,7 +394,7 @@ export class TrialActionExecutor {
       powerChange: 25,
       hpChange: 0,
       isCritical: false,
-      message: `⏳ 蓄力中...下回合伤害翻倍！`,
+      message: `⏳ 蓄力中...灵力恢复 25 点！`,
       effects: ['channeled'],
     };
   }
@@ -433,6 +434,7 @@ export class TrialActionExecutor {
     let hpChange = 0;
     let powerChange = 0;
     let damage = 0;
+    let damageTaken = 0;
 
     if (roll < 0.3) {
       hpChange = Math.floor(context.trial.max_hp * 0.2);
@@ -441,15 +443,15 @@ export class TrialActionExecutor {
       powerChange = 25;
       message = `🙏 天道眷顾！恢复了 ${powerChange} 点灵力！`;
     } else if (roll < 0.7) {
-      damage = Math.floor(context.trial.max_hp * 0.1);
-      message = `⚠️ 天道考验！受到了 ${damage} 点伤害！`;
+      damageTaken = Math.floor(context.trial.max_hp * 0.1);
+      message = `⚠️ 天道考验！受到了 ${damageTaken} 点伤害！`;
     } else {
       message = `🙏 祈祷无效...天道无动于衷`;
     }
 
     return {
       damage,
-      damageTaken: roll >= 0.7 ? Math.floor(context.trial.max_hp * 0.1) : 0,
+      damageTaken,
       powerChange,
       hpChange,
       isCritical: false,
@@ -481,6 +483,4 @@ export class TrialActionExecutor {
   }
 }
 
-export const trialStrategyCalculator = new TrialStrategyCalculator();
-export const difficultyCalculator = new DifficultyCalculator();
 export const trialActionExecutor = new TrialActionExecutor();

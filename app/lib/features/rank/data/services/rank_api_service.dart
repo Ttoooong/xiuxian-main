@@ -13,7 +13,7 @@ class RankApiService {
       '/leaderboard/ranks/true-qi',
       queryParameters: {'limit': limit},
     );
-    final data = response.data['data']['rank'] as List;
+    final data = response.data['data']['entries'] as List;
     return data.map((e) => RankItem.fromJson(e)).toList();
   }
 
@@ -26,7 +26,7 @@ class RankApiService {
       '/leaderboard/ranks/steps',
       queryParameters: {'period': period, 'limit': limit},
     );
-    final data = response.data['data']['rank'] as List;
+    final data = response.data['data']['entries'] as List;
     return data.map((e) => RankItem.fromJson(e)).toList();
   }
 
@@ -36,7 +36,7 @@ class RankApiService {
       '/leaderboard/ranks/realm',
       queryParameters: {'limit': limit},
     );
-    final data = response.data['data']['rank'] as List;
+    final data = response.data['data']['entries'] as List;
     return data.map((e) => RankItem.fromJson(e)).toList();
   }
 
@@ -50,10 +50,10 @@ class RankApiService {
 /// 排行榜项
 class RankItem {
   final int rank;
-  final int userId;
+  final String userId;
   final String nickname;
   final String? avatar;
-  final int value; // 真气或步数
+  final int value; // 真气或步数或境界等级
   final String? realm;
   final int? realmLevel;
 
@@ -70,12 +70,12 @@ class RankItem {
   factory RankItem.fromJson(Map<String, dynamic> json) {
     return RankItem(
       rank: json['rank'] as int,
-      userId: json['userId'] as int,
+      userId: json['user_id'] as String,
       nickname: json['nickname'] as String,
       avatar: json['avatar'] as String?,
-      value: json['trueQi'] ?? json['steps'] ?? 0,
-      realm: json['realm'] as String?,
-      realmLevel: json['realmLevel'] as int?,
+      value: (json['score'] as num?)?.toInt() ?? 0,
+      realm: json['realm_name'] as String?,
+      realmLevel: json['realm_level'] as int?,
     );
   }
 }
@@ -96,10 +96,10 @@ class MyRankResponse {
 
   factory MyRankResponse.fromJson(Map<String, dynamic> json) {
     return MyRankResponse(
-      trueQiRank: json['trueQiRank'] as int,
-      stepsRank: json['stepsRank'] as int,
-      realmRank: json['realmRank'] as int,
-      totalUsers: json['totalUsers'] as int,
+      trueQiRank: json['true_qi_rank'] as int,
+      stepsRank: json['steps_rank'] as int,
+      realmRank: json['realm_rank'] as int,
+      totalUsers: json['total_users'] as int,
     );
   }
 }

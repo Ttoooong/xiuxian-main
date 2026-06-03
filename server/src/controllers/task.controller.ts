@@ -40,7 +40,7 @@ export class TaskController {
       res.json({ code: 0, message: '领取成功', data: result, timestamp: Date.now() });
     } catch (error) {
       if (error instanceof Error && error.message === '任务未完成或已领取') {
-        res.json({ code: 400, message: error.message, timestamp: Date.now() });
+        res.status(400).json({ code: 400, message: error.message, timestamp: Date.now() });
         return;
       }
       next(error);
@@ -77,7 +77,7 @@ export class TaskController {
       res.json({ code: 0, message: '领取成功', data: result, timestamp: Date.now() });
     } catch (error) {
       if (error instanceof Error && (error.message === '成就未解锁或不存在' || error.message === '奖励已领取')) {
-        res.json({ code: 400, message: error.message, timestamp: Date.now() });
+        res.status(400).json({ code: 400, message: error.message, timestamp: Date.now() });
         return;
       }
       next(error);

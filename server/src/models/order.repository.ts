@@ -7,6 +7,7 @@ export interface Order {
   order_type: string; // vip, pill, skill, etc
   product_id: string;
   amount: number;
+  quantity: number;
   currency: string;
   status: string; // pending, paid, cancelled, refunded
   payment_method: string | null;
@@ -19,6 +20,7 @@ export interface CreateOrderData {
   order_type: string;
   product_id: string;
   amount: number;
+  quantity?: number;
   currency?: string;
 }
 
@@ -27,12 +29,13 @@ export class OrderRepository {
   create(userId: string, data: CreateOrderData): Order {
     const id = uuidv4();
     const now = new Date().toISOString();
+    const quantity = data.quantity || 1;
 
     const stmt = db.prepare(`
-      INSERT INTO orders (id, user_id, order_type, product_id, amount, currency, status, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
+      INSERT INTO orders (id, user_id, order_type, product_id, amount, quantity, currency, status, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
     `);
-    stmt.run(id, userId, data.order_type, data.product_id, data.amount, data.currency || 'CNY', now);
+    stmt.run(id, userId, data.order_type, data.product_id, data.amount, quantity, data.currency || 'CNY', now);
 
     return this.findById(id)!;
   }

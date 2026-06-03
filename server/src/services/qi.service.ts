@@ -6,8 +6,11 @@ import { pillService } from './pill.service';
 import { config } from '../config';
 import { REALM_NAMES, SECT_CONFIG } from '../types';
 import { sectRepository } from '../models/sect.repository';
+import { artifactRepository, petRepository } from '../models/item.repository';
+import { vipService } from './vip.service';
 import { withTransactionSync } from '../models/database';
 import { achievementRepository } from '../models/task.repository';
+import { NotFoundError } from '../utils/errors';
 import { notificationRepository } from '../models/notification.repository';
 import db from '../models/database';
 
@@ -51,8 +54,12 @@ export class QiService {
       cyclingQi: Math.floor((data.cycling_distance || 0) * config.qi.perCyclingKm),
       exerciseQi: Math.floor((data.exercise_duration || 0) * config.qi.perExerciseMinute),
       caloriesQi: Math.floor((data.calories || 0) * config.qi.perCalorie),
-      sleepQi: (data.sleep_hours && data.sleep_hours >= 7 && data.sleep_hours <= 8)
-        ? config.qi.perGoodSleep
+      sleepQi: data.sleep_hours
+        ? (data.sleep_hours >= 7 && data.sleep_hours <= 8)
+          ? config.qi.perGoodSleep
+          : (data.sleep_hours >= 6 && data.sleep_hours < 7) || (data.sleep_hours > 8 && data.sleep_hours <= 9)
+            ? Math.floor(config.qi.perGoodSleep * 0.5)
+            : 0
         : 0,
     };
 
@@ -115,9 +122,45 @@ export class QiService {
       }
     }
 
-    const totalQi = baseQi + bonusQi + pillBonus + sectBonus;
+    // 计算法宝加成
+    let artifactBonus = 0;
+    if (userId) {
+      const categories = ['steps', 'running', 'cycling', 'exercise', 'calories', 'sleep'] as const;
+      const qiKeys = ['stepsQi', 'runningQi', 'cyclingQi', 'exerciseQi', 'caloriesQi', 'sleepQi'] as const;
+      for (let i = 0; i < categories.length; i++) {
+        const bonus = artifactRepository.getEffectBonus(userId, categories[i]);
+        if (bonus > 0 && details[qiKeys[i]] > 0) {
+          artifactBonus += Math.floor(details[qiKeys[i]] * bonus);
+        }
+      }
+    }
 
-    return { baseQi, bonusQi: bonusQi + pillBonus + sectBonus, totalQi, details };
+    // 计算灵宠加成
+    let petBonus = 0;
+    if (userId) {
+      const petBonuses = petRepository.getPetBonus(userId);
+      const qiKeys = ['stepsQi', 'runningQi', 'cyclingQi', 'exerciseQi', 'caloriesQi', 'sleepQi'] as const;
+      const categories = ['steps', 'running', 'cycling', 'exercise', 'calories', 'sleep'] as const;
+      for (let i = 0; i < categories.length; i++) {
+        const bonus = petBonuses[categories[i]] || 0;
+        if (bonus > 0 && details[qiKeys[i]] > 0) {
+          petBonus += Math.floor(details[qiKeys[i]] * bonus);
+        }
+      }
+    }
+
+    // 计算VIP加成
+    let vipBonus = 0;
+    if (userId) {
+      const vipQiBonus = vipService.getVipQiBonus(userId);
+      if (vipQiBonus > 0) {
+        vipBonus = Math.floor((baseQi + bonusQi) * vipQiBonus);
+      }
+    }
+
+    const totalQi = baseQi + bonusQi + pillBonus + sectBonus + artifactBonus + petBonus + vipBonus;
+
+    return { baseQi, bonusQi: bonusQi + pillBonus + sectBonus + artifactBonus + petBonus + vipBonus, totalQi, details };
   }
 
   // 同步健康数据（使用事务确保数据一致性，幂等：重复同步同一天只算增量）
@@ -159,7 +202,7 @@ export class QiService {
 
       const cultivation = userRepository.getCultivation(userId);
       if (!cultivation) {
-        throw new Error('用户修仙数据不存在');
+        throw new NotFoundError('用户修仙数据不存在');
       }
 
       // 只累加增量，原子操作避免竞态
@@ -174,16 +217,19 @@ export class QiService {
       let breakthroughProgress: { taskId: string; progress: number; isCompleted: boolean } | undefined;
       const activeTask = breakthroughRepository.findActiveByUser(userId);
       if (activeTask) {
-        const previousRecord = dailyQiRepository.findByUserAndDate(userId, recordDate);
+        const oldSteps = existingRecord?.steps || 0;
+        const oldRunning = existingRecord?.running_distance || 0;
+        const oldCycling = existingRecord?.cycling_distance || 0;
+        const oldExercise = existingRecord?.exercise_duration || 0;
         const newSteps = data.steps || 0;
         const newRunning = data.running_distance || 0;
         const newCycling = data.cycling_distance || 0;
         const newExercise = data.exercise_duration || 0;
 
-        const deltaSteps = previousRecord ? Math.max(0, newSteps - previousRecord.steps) : newSteps;
-        const deltaRunning = previousRecord ? Math.max(0, newRunning - previousRecord.running_distance) : newRunning;
-        const deltaCycling = previousRecord ? Math.max(0, newCycling - previousRecord.cycling_distance) : newCycling;
-        const deltaExercise = previousRecord ? Math.max(0, newExercise - previousRecord.exercise_duration) : newExercise;
+        const deltaSteps = Math.max(0, newSteps - oldSteps);
+        const deltaRunning = Math.max(0, newRunning - oldRunning);
+        const deltaCycling = Math.max(0, newCycling - oldCycling);
+        const deltaExercise = Math.max(0, newExercise - oldExercise);
 
         if (deltaSteps > 0 || deltaRunning > 0 || deltaCycling > 0 || deltaExercise > 0) {
           const updatedTask = breakthroughRepository.updateProgress(activeTask.id, {
@@ -295,80 +341,91 @@ export class QiService {
     return dailyQiRepository.getUserStats(userId, days);
   }
 
-  // 检查并触发天劫
+  // 检查并触发天劫（事务保护，防止并发重复惩罚）
   checkTribulation(userId: string): {
     triggered: boolean;
     punishment?: number;
     message?: string;
   } {
-    const cultivation = userRepository.getCultivation(userId);
-    if (!cultivation) {
-      return { triggered: false };
-    }
+    return withTransactionSync(() => {
+      const cultivation = userRepository.getCultivation(userId);
+      if (!cultivation) {
+        return { triggered: false };
+      }
 
-    const today = new Date().toISOString().split('T')[0];
-    if (cultivation.last_tribulation_date === today) {
-      return { triggered: false };
-    }
+      const today = new Date().toISOString().split('T')[0];
+      if (cultivation.last_tribulation_date === today) {
+        return { triggered: false };
+      }
 
-    const todayRecord = this.getTodayData(userId);
-    if (!todayRecord || todayRecord.steps === 0) {
-      return { triggered: false };
-    }
+      const todayRecord = this.getTodayData(userId);
+      if (!todayRecord || todayRecord.steps === 0) {
+        return { triggered: false };
+      }
 
-    let requiredSteps = 0;
-    let punishmentRate = 0;
-    let tribulationName = '';
+      let requiredSteps = 0;
+      let punishmentRate = 0;
+      let tribulationName = '';
 
-    if (cultivation.realm_level >= 13) {
-      requiredSteps = config.tribulation.yuanying;
-      punishmentRate = 0.5;
-      tribulationName = '九重天劫';
-    } else if (cultivation.realm_level >= 10) {
-      requiredSteps = config.tribulation.jindan;
-      punishmentRate = 0.3;
-      tribulationName = '大天劫';
-    } else if (cultivation.realm_level >= 7) {
-      requiredSteps = config.tribulation.zhuji;
-      punishmentRate = 0.2;
-      tribulationName = '中天劫';
-    } else if (cultivation.realm_level >= 1) {
-      requiredSteps = config.tribulation.lianqi;
-      punishmentRate = 0.1;
-      tribulationName = '小天劫';
-    } else {
-      return { triggered: false };
-    }
+      if (cultivation.realm_level >= 13) {
+        requiredSteps = config.tribulation.yuanying;
+        punishmentRate = 0.5;
+        tribulationName = '九重天劫';
+      } else if (cultivation.realm_level >= 10) {
+        requiredSteps = config.tribulation.jindan;
+        punishmentRate = 0.3;
+        tribulationName = '大天劫';
+      } else if (cultivation.realm_level >= 7) {
+        requiredSteps = config.tribulation.zhuji;
+        punishmentRate = 0.2;
+        tribulationName = '中天劫';
+      } else if (cultivation.realm_level >= 1) {
+        requiredSteps = config.tribulation.lianqi;
+        punishmentRate = 0.1;
+        tribulationName = '小天劫';
+      } else {
+        return { triggered: false };
+      }
 
-    if (todayRecord.steps >= requiredSteps) {
-      userRepository.updateCultivation(userId, {
-        last_tribulation_date: today,
-      });
-      return { triggered: false };
-    }
+      if (todayRecord.steps >= requiredSteps) {
+        userRepository.updateCultivation(userId, {
+          last_tribulation_date: today,
+        });
+        return { triggered: false };
+      }
 
-    let finalPunishmentRate = punishmentRate;
-    const tribulationEffect = pillService.hasTribulationReduce(userId);
-    if (tribulationEffect.hasEffect) {
-      finalPunishmentRate = punishmentRate * (1 - tribulationEffect.reduceRate);
-    }
+      let finalPunishmentRate = punishmentRate;
+      const tribulationEffect = pillService.hasTribulationReduce(userId);
+      if (tribulationEffect.hasEffect) {
+        finalPunishmentRate = punishmentRate * (1 - tribulationEffect.reduceRate);
+      }
+      // 法宝减免效果
+      const artifactReduce = artifactRepository.getEffectBonus(userId, 'tribulation_reduce');
+      if (artifactReduce > 0) {
+        finalPunishmentRate = finalPunishmentRate * (1 - Math.min(artifactReduce, 0.5));
+      }
 
-    const punishment = Math.floor(cultivation.current_qi * finalPunishmentRate);
-    const newCurrentQi = cultivation.current_qi - punishment;
+      const punishment = Math.floor(cultivation.current_qi * finalPunishmentRate);
 
-    userRepository.updateCultivation(userId, {
-      current_qi: Math.max(0, newCurrentQi),
-      tribulation_count: cultivation.tribulation_count + 1,
-      last_tribulation_date: today,
+      if (punishment <= 0) {
+        // 真气已为0或减免后无惩罚，不触发天劫
+        userRepository.updateCultivation(userId, { last_tribulation_date: today });
+        return { triggered: false };
+      }
+
+      // 原子扣减真气，避免竞态
+      db.prepare(
+        'UPDATE user_cultivation SET current_qi = MAX(0, current_qi - ?), tribulation_count = tribulation_count + 1, last_tribulation_date = ?, updated_at = ? WHERE user_id = ?'
+      ).run(punishment, today, new Date().toISOString(), userId);
+
+      const reducedPercent = tribulationEffect.hasEffect ? Math.round(tribulationEffect.reduceRate * 100) : 0;
+      const messagePrefix = reducedPercent > 0 ? `${tribulationName}降临！护心丹减免${reducedPercent}%伤害，` : `${tribulationName}降临！`;
+      return {
+        triggered: true,
+        punishment,
+        message: `${messagePrefix}未达到每日${requiredSteps}步要求，损失${punishment}真气。`,
+      };
     });
-
-    const reducedPercent = tribulationEffect.hasEffect ? Math.round(tribulationEffect.reduceRate * 100) : 0;
-    const messagePrefix = reducedPercent > 0 ? `${tribulationName}降临！护心丹减免${reducedPercent}%伤害，` : `${tribulationName}降临！`;
-    return {
-      triggered: true,
-      punishment,
-      message: `${messagePrefix}未达到每日${requiredSteps}步要求，损失${punishment}真气。`,
-    };
   }
 }
 

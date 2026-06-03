@@ -46,7 +46,7 @@ class _AchievementPageState extends State<AchievementPage> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('加载失败: $e'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('加载成就失败，请重试'), backgroundColor: Colors.red),
       );
     }
   }
@@ -65,7 +65,7 @@ class _AchievementPageState extends State<AchievementPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('领取失败: $e'), backgroundColor: Colors.red),
+          const SnackBar(content: Text('领取奖励失败，请重试'), backgroundColor: Colors.red),
         );
       }
     }
@@ -101,7 +101,7 @@ class _AchievementPageState extends State<AchievementPage> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [AppTheme.realmColor, AppTheme.realmColor.withOpacity(0.7)],
+          colors: [AppTheme.realmColor, AppTheme.realmColor.withValues(alpha:0.7)],
         ),
         borderRadius: BorderRadius.circular(16),
       ),
@@ -156,7 +156,7 @@ class _AchievementPageState extends State<AchievementPage> {
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: (ach.unlocked ? AppTheme.trueQiColor : Colors.grey).withOpacity(0.1),
+                color: (ach.unlocked ? AppTheme.trueQiColor : Colors.grey).withValues(alpha:0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(icon, color: ach.unlocked ? AppTheme.trueQiColor : Colors.grey, size: 28),

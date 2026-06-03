@@ -72,16 +72,15 @@ function getDailyPeriodKey(): string {
 
 function getWeeklyPeriodKey(): string {
   const now = new Date();
-  const dayOfWeek = now.getDay();
+  const dayOfWeek = now.getUTCDay();
   const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + mondayOffset);
+  const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + mondayOffset));
   return monday.toISOString().split('T')[0];
 }
 
 function getMonthlyPeriodKey(): string {
   const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+  return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
 }
 
 class TaskRepository {
@@ -135,24 +134,28 @@ class TaskRepository {
 
   // 初始化某个周期的任务
   private initPeriodTasks(userId: string, category: 'daily' | 'weekly' | 'monthly', periodKey: string): void {
-    const existing = db.prepare(
-      'SELECT COUNT(*) as count FROM user_tasks WHERE user_id = ? AND period_key = ?'
-    ).get(userId, periodKey) as { count: number };
+    const { withTransactionSync } = require('./database');
 
-    if (existing.count > 0) return;
+    withTransactionSync(() => {
+      const existing = db.prepare(
+        'SELECT COUNT(*) as count FROM user_tasks WHERE user_id = ? AND period_key = ?'
+      ).get(userId, periodKey) as { count: number };
 
-    const tasks = db.prepare(
-      "SELECT id FROM tasks WHERE category = ?"
-    ).all(category) as { id: string }[];
+      if (existing.count > 0) return;
 
-    const now = new Date().toISOString();
-    for (const task of tasks) {
-      const id = uuidv4();
-      db.prepare(`
-        INSERT INTO user_tasks (id, user_id, task_id, period_key, progress, completed, claimed, started_at, created_at)
-        VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?)
-      `).run(id, userId, task.id, periodKey, now, now);
-    }
+      const tasks = db.prepare(
+        "SELECT id FROM tasks WHERE category = ?"
+      ).all(category) as { id: string }[];
+
+      const now = new Date().toISOString();
+      for (const task of tasks) {
+        const id = uuidv4();
+        db.prepare(`
+          INSERT INTO user_tasks (id, user_id, task_id, period_key, progress, completed, claimed, started_at, created_at)
+          VALUES (?, ?, ?, ?, 0, 0, 0, ?, ?)
+        `).run(id, userId, task.id, periodKey, now, now);
+      }
+    });
   }
 
   // 增量更新任务进度（用于 action-count 类型：签到、渡劫、购买等）
@@ -164,21 +167,17 @@ class TaskRepository {
     ];
 
     for (const period of periods) {
-      const tasks = db.prepare(`
-        SELECT ut.id, ut.progress, t.target_value
-        FROM user_tasks ut
-        JOIN tasks t ON ut.task_id = t.id
-        WHERE ut.user_id = ? AND t.type = ? AND ut.period_key = ? AND ut.completed = 0
-      `).all(userId, taskType, period.key) as { id: string; progress: number; target_value: number }[];
-
-      for (const task of tasks) {
-        const newProgress = Math.min(task.progress + value, task.target_value);
-        const completed = newProgress >= task.target_value ? 1 : 0;
-        const completedAt = completed ? new Date().toISOString() : null;
-
-        db.prepare('UPDATE user_tasks SET progress = ?, completed = ?, completed_at = ? WHERE id = ?')
-          .run(newProgress, completed, completedAt, task.id);
-      }
+      // 原子增量：直接在 SQL 中计算新进度，避免并发读-改-写竞争
+      db.prepare(`
+        UPDATE user_tasks
+        SET progress = MIN(progress + ?, (SELECT t.target_value FROM tasks t WHERE t.id = user_tasks.task_id)),
+            completed = CASE WHEN progress + ? >= (SELECT t.target_value FROM tasks t WHERE t.id = user_tasks.task_id) THEN 1 ELSE completed END,
+            completed_at = CASE WHEN progress + ? >= (SELECT t.target_value FROM tasks t WHERE t.id = user_tasks.task_id) THEN ? ELSE completed_at END
+        WHERE user_id = ?
+          AND task_id IN (SELECT id FROM tasks WHERE type = ?)
+          AND period_key = ?
+          AND completed = 0
+      `).run(value, value, value, new Date().toISOString(), userId, taskType, period.key);
     }
   }
 
@@ -191,21 +190,17 @@ class TaskRepository {
     ];
 
     for (const period of periods) {
-      const tasks = db.prepare(`
-        SELECT ut.id, ut.progress, t.target_value
-        FROM user_tasks ut
-        JOIN tasks t ON ut.task_id = t.id
-        WHERE ut.user_id = ? AND t.type = ? AND ut.period_key = ? AND ut.completed = 0
-      `).all(userId, taskType, period.key) as { id: string; progress: number; target_value: number }[];
-
-      for (const task of tasks) {
-        const newProgress = Math.min(Math.max(task.progress, value), task.target_value);
-        const completed = newProgress >= task.target_value ? 1 : 0;
-        const completedAt = completed ? new Date().toISOString() : null;
-
-        db.prepare('UPDATE user_tasks SET progress = ?, completed = ?, completed_at = ? WHERE id = ?')
-          .run(newProgress, completed, completedAt, task.id);
-      }
+      // 原子设置：取当前进度和新值中的较大者，避免并发覆盖
+      db.prepare(`
+        UPDATE user_tasks
+        SET progress = MIN(MAX(progress, ?), (SELECT t.target_value FROM tasks t WHERE t.id = user_tasks.task_id)),
+            completed = CASE WHEN MAX(progress, ?) >= (SELECT t.target_value FROM tasks t WHERE t.id = user_tasks.task_id) THEN 1 ELSE completed END,
+            completed_at = CASE WHEN MAX(progress, ?) >= (SELECT t.target_value FROM tasks t WHERE t.id = user_tasks.task_id) THEN ? ELSE completed_at END
+        WHERE user_id = ?
+          AND task_id IN (SELECT id FROM tasks WHERE type = ?)
+          AND period_key = ?
+          AND completed = 0
+      `).run(value, value, value, new Date().toISOString(), userId, taskType, period.key);
     }
   }
 
@@ -214,27 +209,29 @@ class TaskRepository {
     this.addProgress(userId, taskType, value);
   }
 
-  // 领取任务奖励
-  claimReward(userId: string, taskId: string): TaskReward | null {
-    const userTask = db.prepare(`
-      SELECT ut.*, t.reward_copper, t.reward_silver, t.reward_gold, t.reward_qi, t.reward_stones
+  // 领取任务奖励（非事务版本，供外部事务调用）
+  claimRewardInternal(userId: string, taskId: string): TaskReward | null {
+    const result = db.prepare(`
+      UPDATE user_tasks SET claimed = 1, claimed_at = ?
+      WHERE user_id = ? AND task_id = ? AND completed = 1 AND claimed = 0
+    `).run(new Date().toISOString(), userId, taskId);
+
+    if (result.changes === 0) return null;
+
+    const reward = db.prepare(`
+      SELECT t.reward_copper, t.reward_silver, t.reward_gold, t.reward_qi, t.reward_stones
       FROM user_tasks ut
       JOIN tasks t ON ut.task_id = t.id
-      WHERE ut.user_id = ? AND ut.task_id = ? AND ut.completed = 1 AND ut.claimed = 0
-    `).get(userId, taskId) as (UserTask & TaskReward) | undefined;
+      WHERE ut.user_id = ? AND ut.task_id = ?
+    `).get(userId, taskId) as TaskReward;
 
-    if (!userTask) return null;
+    return reward;
+  }
 
-    db.prepare('UPDATE user_tasks SET claimed = 1, claimed_at = ? WHERE id = ?')
-      .run(new Date().toISOString(), userTask.id);
-
-    return {
-      copper: userTask.reward_copper,
-      silver: userTask.reward_silver,
-      gold: userTask.reward_gold,
-      qi: userTask.reward_qi,
-      stones: userTask.reward_stones,
-    };
+  // 领取任务奖励（独立事务版本）
+  claimReward(userId: string, taskId: string): TaskReward | null {
+    const { withTransactionSync } = require('./database');
+    return withTransactionSync(() => this.claimRewardInternal(userId, taskId));
   }
 }
 
@@ -260,21 +257,25 @@ class AchievementRepository {
   }
 
   initUserAchievements(userId: string): void {
-    const achievements = db.prepare('SELECT id FROM achievements').all() as { id: string }[];
+    const { withTransactionSync } = require('./database');
 
-    for (const ach of achievements) {
-      const existing = db.prepare('SELECT id FROM user_achievements WHERE user_id = ? AND achievement_id = ?')
-        .get(userId, ach.id);
+    withTransactionSync(() => {
+      const achievements = db.prepare('SELECT id FROM achievements').all() as { id: string }[];
 
-      if (!existing) {
-        const id = uuidv4();
-        const now = new Date().toISOString();
-        db.prepare(`
-          INSERT INTO user_achievements (id, user_id, achievement_id, progress, unlocked, created_at)
-          VALUES (?, ?, ?, 0, 0, ?)
-        `).run(id, userId, ach.id, now);
+      for (const ach of achievements) {
+        const existing = db.prepare('SELECT id FROM user_achievements WHERE user_id = ? AND achievement_id = ?')
+          .get(userId, ach.id);
+
+        if (!existing) {
+          const id = uuidv4();
+          const now = new Date().toISOString();
+          db.prepare(`
+            INSERT INTO user_achievements (id, user_id, achievement_id, progress, unlocked, created_at)
+            VALUES (?, ?, ?, 0, 0, ?)
+          `).run(id, userId, ach.id, now);
+        }
       }
-    }
+    });
   }
 
   updateProgress(userId: string, targetType: string, value: number): void {

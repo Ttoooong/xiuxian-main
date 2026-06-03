@@ -20,11 +20,11 @@ class RealmModel extends Equatable {
 
   factory RealmModel.fromJson(Map<String, dynamic> json) {
     return RealmModel(
-      id: json['id'] as int,
-      name: json['name'] as String,
-      level: json['level'] as int,
-      multiplier: (json['multiplier'] as num).toDouble(),
-      requiredTrueQi: json['required_true_qi'] as int?,
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      name: json['name'] as String? ?? '凡人',
+      level: (json['level'] as num?)?.toInt() ?? 0,
+      multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
+      requiredTrueQi: (json['required_true_qi'] as num?)?.toInt(),
       description: json['description'] as String?,
     );
   }
@@ -46,7 +46,7 @@ class RealmModel extends Equatable {
 
 /// 用户模型
 class UserModel extends Equatable {
-  final int id;
+  final String id;
   final String phone;
   final String nickname;
   final String? avatar;
@@ -68,14 +68,14 @@ class UserModel extends Equatable {
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
-      id: json['id'] as int,
+      id: json['id']?.toString() ?? '',
       phone: json['phone'] as String? ?? '',
       nickname: json['nickname'] as String? ?? '',
       avatar: json['avatar'] as String?,
       realm: json['realm'] != null ? RealmModel.fromJson(json['realm']) : null,
-      trueQi: json['true_qi'] as int? ?? 0,
-      totalSteps: json['total_steps'] as int? ?? 0,
-      dailySteps: json['daily_steps'] as int? ?? 0,
+      trueQi: (json['true_qi'] as num?)?.toInt() ?? 0,
+      totalSteps: (json['total_steps'] as num?)?.toInt() ?? 0,
+      dailySteps: (json['daily_steps'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -94,7 +94,7 @@ class UserModel extends Equatable {
 
   /// 复制并更新部分字段
   UserModel copyWith({
-    int? id,
+    String? id,
     String? phone,
     String? nickname,
     String? avatar,

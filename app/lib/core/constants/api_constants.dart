@@ -34,6 +34,7 @@ class ApiConstants {
   static const String sendSms = '/auth/sms/send';
   static const String refreshToken = '/auth/refresh-token';
   static const String profile = '/auth/me';
+  static const String logout = '/auth/logout';
 
   /// 健康数据
   static const String healthSync = '/health/sync';

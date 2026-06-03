@@ -64,7 +64,16 @@ export class PillController {
       res.json({
         code: 0,
         message: result.message,
-        data: { pill: result.pill, quantity: result.quantity },
+        data: {
+          id: `${userId}_${result.pill.id}`,
+          pill_id: result.pill.id,
+          pill_name: result.pill.name,
+          effect_type: result.pill.effect_type,
+          effect_value: result.pill.effect_value,
+          quantity: result.quantity,
+          is_active: false,
+          purchased_at: new Date().toISOString(),
+        },
         timestamp: Date.now(),
       });
     } catch (error) {

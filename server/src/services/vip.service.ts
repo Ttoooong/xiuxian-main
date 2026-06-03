@@ -1,5 +1,6 @@
 import { vipRepository, UserVip, VipBenefits, VIP_CONFIG } from '../models/vip.repository';
 import { userRepository } from '../models/user.repository';
+import { ValidationError, NotFoundError } from '../utils/errors';
 
 export interface VipInfo extends UserVip {
   benefits: VipBenefits;
@@ -41,8 +42,6 @@ export class VipService {
 
   // 获取用户VIP信息
   getUserVip(userId: string): VipInfo {
-    vipRepository.cleanExpiredVips();
-    
     const vip = vipRepository.getUserVip(userId);
     const now = new Date();
     
@@ -77,14 +76,13 @@ export class VipService {
     };
   }
 
-  // 购买VIP（内部方法，实际支付由支付系统处理）
+  // 购买VIP（需通过订单支付流程，此方法仅在支付完成后调用）
   purchaseVip(userId: string, level: number): VipInfo {
     const config = VIP_CONFIG[level];
     if (!config || level === 0) {
-      throw new Error('无效的VIP等级');
+      throw new ValidationError('无效的VIP等级');
     }
 
-    // 这里应该调用支付系统，暂时直接开通
     vipRepository.setVip(userId, level, config.duration_days);
 
     return this.getUserVip(userId);
@@ -94,7 +92,7 @@ export class VipService {
   setAutoRenew(userId: string, autoRenew: boolean): { success: boolean; message: string } {
     const vip = vipRepository.getUserVip(userId);
     if (!vip || vip.level === 0) {
-      throw new Error('您还不是VIP会员');
+      throw new NotFoundError('您还不是VIP会员');
     }
 
     const success = vipRepository.setAutoRenew(userId, autoRenew);
@@ -108,7 +106,7 @@ export class VipService {
   cancelVip(userId: string): { success: boolean; message: string } {
     const vip = vipRepository.getUserVip(userId);
     if (!vip || vip.level === 0) {
-      throw new Error('您还不是VIP会员');
+      throw new NotFoundError('您还不是VIP会员');
     }
 
     vipRepository.cancelVip(userId);

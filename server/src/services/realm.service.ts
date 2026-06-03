@@ -1,6 +1,9 @@
 import { breakthroughRepository, REALM_CONFIG } from '../models/breakthrough.repository';
 import { userRepository, UserCultivation } from '../models/user.repository';
 import { RealmLevel, REALM_NAMES } from '../types';
+import { NotFoundError, ForbiddenError, ConflictError } from '../utils/errors';
+import { pillService } from './pill.service';
+import db, { withTransactionSync } from '../models/database';
 
 export interface BreakthroughStatus {
   canBreakthrough: boolean;
@@ -48,7 +51,7 @@ export class RealmService {
   getBreakthroughStatus(userId: string): BreakthroughStatus {
     const cultivation = userRepository.getCultivation(userId);
     if (!cultivation) {
-      throw new Error('用户修仙数据不存在');
+      throw new NotFoundError('用户修仙数据不存在');
     }
 
     const currentLevel = cultivation.realm_level;
@@ -109,7 +112,7 @@ export class RealmService {
   startBreakthrough(userId: string): StartBreakthroughResult {
     const cultivation = userRepository.getCultivation(userId);
     if (!cultivation) {
-      throw new Error('用户修仙数据不存在');
+      throw new NotFoundError('用户修仙数据不存在');
     }
 
     const currentLevel = cultivation.realm_level;
@@ -136,18 +139,32 @@ export class RealmService {
     // 检查是否有进行中的突破任务
     const activeTask = breakthroughRepository.findActiveByUser(userId);
     if (activeTask) {
-      return { 
-        success: false, 
-        message: '已有进行中的突破任务，请先完成或等待过期' 
+      return {
+        success: false,
+        message: '已有进行中的突破任务，请先完成或等待过期'
       };
     }
 
-    // 创建突破任务
-    const task = breakthroughRepository.create(userId, nextLevel);
+    // 原子操作：创建突破任务 + 扣除真气（防止并发重复创建）
+    const { hasEffect, easeRate } = pillService.hasBreakthroughEase(userId);
+    let task: any;
+    withTransactionSync(() => {
+      // 再次检查（事务内防并发）
+      const activeInTx = breakthroughRepository.findActiveByUser(userId);
+      if (activeInTx) {
+        throw new ConflictError('已有进行中的突破任务');
+      }
 
-    // 消耗真气（突破任务的真气消耗）
-    userRepository.updateCultivation(userId, {
-      current_qi: cultivation.current_qi - nextConfig.qiRequired,
+      task = hasEffect
+        ? breakthroughRepository.createWithEase(userId, nextLevel, easeRate)
+        : breakthroughRepository.create(userId, nextLevel);
+
+      // 只从 total_qi 扣除，current_qi 按实际扣除量减少
+      const qiDeducted = Math.min(nextConfig.qiRequired, cultivation.total_qi);
+      userRepository.updateCultivation(userId, {
+        total_qi: Math.max(0, cultivation.total_qi - qiDeducted),
+        current_qi: Math.max(0, cultivation.current_qi - qiDeducted),
+      });
     });
 
     return {
@@ -171,20 +188,20 @@ export class RealmService {
   completeBreakthrough(userId: string, taskId: string): CompleteBreakthroughResult {
     const cultivation = userRepository.getCultivation(userId);
     if (!cultivation) {
-      throw new Error('用户修仙数据不存在');
+      throw new NotFoundError('用户修仙数据不存在');
     }
 
     const task = breakthroughRepository.findById(taskId);
     if (!task) {
-      throw new Error('突破任务不存在');
+      throw new NotFoundError('突破任务不存在');
     }
 
     if (task.user_id !== userId) {
-      throw new Error('无权操作此任务');
+      throw new ForbiddenError('无权操作此任务');
     }
 
     if (task.status !== 'in_progress') {
-      throw new Error('任务状态异常');
+      throw new ConflictError('任务状态异常');
     }
 
     // 检查任务是否完成
@@ -197,15 +214,18 @@ export class RealmService {
       };
     }
 
-    // 完成突破
+    // 完成突破（使用事务确保原子性）
     const newRealmLevel = task.target_realm;
     const newRealmName = REALM_NAMES[newRealmLevel] || '未知';
 
-    breakthroughRepository.complete(taskId);
-    userRepository.updateCultivation(userId, {
-      realm_level: newRealmLevel,
-      realm_name: newRealmName,
-      breakthrough_count: cultivation.breakthrough_count + 1,
+    withTransactionSync(() => {
+      const { success } = breakthroughRepository.complete(taskId);
+      if (!success) {
+        throw new ConflictError('任务状态异常，可能已被完成');
+      }
+      // 使用原子 SQL 递增，避免读取旧值
+      db.prepare('UPDATE user_cultivation SET realm_level = ?, realm_name = ?, breakthrough_count = breakthrough_count + 1, updated_at = ? WHERE user_id = ?')
+        .run(newRealmLevel, newRealmName, new Date().toISOString(), userId);
     });
 
     return {
@@ -244,7 +264,7 @@ export class RealmService {
   getUserRealm(userId: string): UserCultivation {
     const cultivation = userRepository.getCultivation(userId);
     if (!cultivation) {
-      throw new Error('用户修仙数据不存在');
+      throw new NotFoundError('用户修仙数据不存在');
     }
     return cultivation;
   }

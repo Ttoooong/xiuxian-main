@@ -1,4 +1,4 @@
-import db from './database';
+import db, { withTransactionSync } from './database';
 import { v4 as uuidv4 } from 'uuid';
 
 export type FriendshipStatus = 'pending' | 'accepted' | 'rejected' | 'blocked';
@@ -27,11 +27,25 @@ export interface FriendInfo {
 }
 
 export class FriendshipRepository {
-  // 发送好友请求
-  sendRequest(userId: string, friendId: string): Friendship {
-    const id = uuidv4();
+  // 发送好友请求（非事务版本，供外部事务调用）
+  sendRequestInternal(userId: string, friendId: string): Friendship {
     const now = new Date().toISOString();
 
+    // 检查是否已有记录（可能被拒绝），有则更新状态
+    const existing = this.findFriendship(userId, friendId);
+    if (existing && existing.status === 'rejected') {
+      if (existing.user_id !== userId) {
+        // 方向反转：删除旧记录，创建新记录
+        db.prepare('DELETE FROM friendships WHERE id = ?').run(existing.id);
+      } else {
+        db.prepare(`
+          UPDATE friendships SET status = 'pending', updated_at = ? WHERE id = ?
+        `).run(now, existing.id);
+        return { ...existing, status: 'pending', updated_at: now };
+      }
+    }
+
+    const id = uuidv4();
     const stmt = db.prepare(`
       INSERT INTO friendships (id, user_id, friend_id, status, created_at, updated_at)
       VALUES (?, ?, ?, 'pending', ?, ?)
@@ -39,6 +53,12 @@ export class FriendshipRepository {
     stmt.run(id, userId, friendId, now, now);
 
     return { id, user_id: userId, friend_id: friendId, status: 'pending', created_at: now, updated_at: now };
+  }
+
+  // 发送好友请求（独立事务版本）
+  sendRequest(userId: string, friendId: string): Friendship {
+    if (userId === friendId) throw new Error('不能添加自己为好友');
+    return withTransactionSync(() => this.sendRequestInternal(userId, friendId));
   }
 
   // 查找好友关系
@@ -149,30 +169,32 @@ export class FriendshipRepository {
     return (stmt.get(userId, userId) as { count: number }).count;
   }
 
-  // 拉黑用户
+  // 拉黑用户（确保 blocker 始终是 user_id，以便 getBlockedList 查询正确）
   blockUser(userId: string, blockId: string): boolean {
-    const existing = this.findFriendship(userId, blockId);
-    if (existing) {
-      return this.updateStatus(userId, blockId, 'blocked');
-    }
-    
-    const id = uuidv4();
-    const now = new Date().toISOString();
-    const stmt = db.prepare(`
-      INSERT INTO friendships (id, user_id, friend_id, status, created_at, updated_at)
-      VALUES (?, ?, ?, 'blocked', ?, ?)
-    `);
-    stmt.run(id, userId, blockId, now, now);
-    return true;
+    return withTransactionSync(() => {
+      const existing = this.findFriendship(userId, blockId);
+      if (existing) {
+        db.prepare('DELETE FROM friendships WHERE id = ?').run(existing.id);
+      }
+
+      const id = uuidv4();
+      const now = new Date().toISOString();
+      const stmt = db.prepare(`
+        INSERT INTO friendships (id, user_id, friend_id, status, created_at, updated_at)
+        VALUES (?, ?, ?, 'blocked', ?, ?)
+      `);
+      stmt.run(id, userId, blockId, now, now);
+      return true;
+    });
   }
 
   // 取消拉黑
   unblockUser(userId: string, blockId: string): boolean {
     const stmt = db.prepare(`
-      DELETE FROM friendships 
-      WHERE user_id = ? AND friend_id = ? AND status = 'blocked'
+      DELETE FROM friendships
+      WHERE ((user_id = ? AND friend_id = ?) OR (user_id = ? AND friend_id = ?)) AND status = 'blocked'
     `);
-    const result = stmt.run(userId, blockId);
+    const result = stmt.run(userId, blockId, blockId, userId);
     return result.changes > 0;
   }
 

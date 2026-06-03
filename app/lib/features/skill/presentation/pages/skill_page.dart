@@ -140,7 +140,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: color.withOpacity(0.1),
+                    color: color.withValues(alpha:0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(_getCategoryIcon(skill.category), color: color),
@@ -164,7 +164,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(
-                    color: AppTheme.trueQiColor.withOpacity(0.1),
+                    color: AppTheme.trueQiColor.withValues(alpha:0.1),
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(
@@ -265,7 +265,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
           width: 40,
           height: 40,
           decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
+            color: color.withValues(alpha:0.1),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Center(child: Text(skill.icon, style: const TextStyle(fontSize: 20))),
@@ -387,7 +387,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('学习失败: $e')),
+          const SnackBar(content: Text('学习技能失败，请重试')),
         );
       }
     }
@@ -406,7 +406,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('升级失败: $e')),
+          const SnackBar(content: Text('升级技能失败，请重试')),
         );
       }
     }

@@ -194,7 +194,7 @@ class _SectViewState extends State<_SectView>
                 gradient: LinearGradient(
                   colors: [
                     AppTheme.sectColor,
-                    AppTheme.sectColor.withOpacity(0.7)
+                    AppTheme.sectColor.withValues(alpha:0.7)
                   ],
                 ),
                 borderRadius: BorderRadius.circular(20),
@@ -398,7 +398,7 @@ class _SectViewState extends State<_SectView>
             gradient: LinearGradient(
               colors: [
                 AppTheme.sectColor,
-                AppTheme.sectColor.withOpacity(0.7)
+                AppTheme.sectColor.withValues(alpha:0.7)
               ],
             ),
             borderRadius: BorderRadius.circular(12),
@@ -898,7 +898,7 @@ class _SectViewState extends State<_SectView>
                     ...snapshot.data!.map((member) => ListTile(
                           leading: CircleAvatar(
                             backgroundColor: member.role == 'leader'
-                                ? AppTheme.realmColor.withOpacity(0.1)
+                                ? AppTheme.realmColor.withValues(alpha:0.1)
                                 : Colors.grey.shade100,
                             child: Icon(
                                 member.role == 'leader'

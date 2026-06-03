@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/storage/secure_storage.dart';
@@ -70,7 +71,7 @@ class _ChatListPageState extends State<ChatListPage> {
   Widget _buildRoomItem(ChatRoom room) {
     return ListTile(
       leading: CircleAvatar(
-        backgroundColor: (room.type == 'sect' ? AppTheme.sectColor : AppTheme.realmColor).withOpacity(0.1),
+        backgroundColor: (room.type == 'sect' ? AppTheme.sectColor : AppTheme.realmColor).withValues(alpha:0.1),
         child: Icon(
           room.type == 'sect' ? Icons.groups : Icons.person,
           color: room.type == 'sect' ? AppTheme.sectColor : AppTheme.realmColor,
@@ -107,14 +108,14 @@ class _ChatListPageState extends State<ChatListPage> {
   }
 
   void _openChat(ChatRoom room) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => ChatDetailPage(roomId: room.id, roomName: room.type == 'sect' ? (room.name ?? '宗门频道') : (room.peerName ?? '聊天'))),
-    ).then((_) => _loadRooms());
+    final roomName = room.type == 'sect'
+        ? (room.name ?? '宗门频道')
+        : (room.peerName ?? '聊天');
+    context.push('/chat/${room.id}', extra: roomName).then((_) => _loadRooms());
   }
 
   String _formatTime(String dateStr) {
-    final date = DateTime.tryParse(dateStr);
+    final date = DateTime.tryParse(dateStr)?.toLocal();
     if (date == null) return '';
     final now = DateTime.now();
     final diff = now.difference(date);
@@ -209,7 +210,7 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
       if (!mounted) return;
       setState(() => _isSending = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('发送失败: $e'), backgroundColor: Colors.red),
+        const SnackBar(content: Text('发送消息失败，请重试'), backgroundColor: Colors.red),
       );
     }
   }
@@ -264,7 +265,7 @@ class _ChatDetailPageState extends State<ChatDetailPage> {
           if (!isMe) ...[
             CircleAvatar(
               radius: 16,
-              backgroundColor: AppTheme.realmColor.withOpacity(0.1),
+              backgroundColor: AppTheme.realmColor.withValues(alpha:0.1),
               child: const Icon(Icons.person, size: 16, color: AppTheme.realmColor),
             ),
             const SizedBox(width: 8),

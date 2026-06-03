@@ -53,4 +53,22 @@ class FriendApiService {
     final response = await _apiClient.delete('/friend/$friendId');
     return response.data as Map<String, dynamic>;
   }
+
+  /// 拉黑用户
+  Future<Map<String, dynamic>> blockUser(String targetId) async {
+    final response = await _apiClient.post('/friend/block/$targetId');
+    return response.data as Map<String, dynamic>;
+  }
+
+  /// 取消拉黑
+  Future<Map<String, dynamic>> unblockUser(String targetId) async {
+    final response = await _apiClient.delete('/friend/block/$targetId');
+    return response.data as Map<String, dynamic>;
+  }
+
+  /// 获取黑名单
+  Future<List<dynamic>> getBlockedList() async {
+    final response = await _apiClient.get('/friend/blocked');
+    return response.data['data'] as List<dynamic>;
+  }
 }

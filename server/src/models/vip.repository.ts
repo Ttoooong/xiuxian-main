@@ -178,11 +178,11 @@ export class VipRepository {
     return { ...existing, expire_at: newExpire.toISOString(), updated_at: now.toISOString() };
   }
 
-  // 清理过期VIP
+  // 清理过期VIP（仅清理90天前过期的记录，保留近期过期记录以便续费时恢复原等级）
   cleanExpiredVips(): void {
-    const now = new Date().toISOString();
-    const stmt = db.prepare('UPDATE user_vip SET level = 0 WHERE expire_at < ?');
-    stmt.run(now);
+    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+    const stmt = db.prepare('DELETE FROM user_vip WHERE expire_at < ?');
+    stmt.run(cutoff);
   }
 }
 

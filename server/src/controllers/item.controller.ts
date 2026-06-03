@@ -4,6 +4,7 @@ import { userRepository } from '../models/user.repository';
 import { checkinRepository } from '../models/checkin.repository';
 import { taskService } from '../services/task.service';
 import db from '../models/database';
+import crypto from 'crypto';
 
 type CurrencyType = 'copper' | 'silver' | 'gold';
 
@@ -88,7 +89,7 @@ export class ItemController {
     try {
       const userId = req.userId!;
       const artifactId = req.params.artifactId;
-      const quantity = parseInt(req.body.quantity) || 1;
+      const quantity = Math.min(Math.max(1, parseInt(req.body.quantity) || 1), 10000);
 
       const artifact = artifactRepository.addArtifact(userId, artifactId, quantity);
       res.json({ code: 0, message: '添加成功', data: artifact, timestamp: Date.now() });
@@ -127,7 +128,11 @@ export class ItemController {
       const pet = petRepository.addPet(userId, petId, customName);
       res.json({ code: 0, message: '获得灵宠成功', data: pet, timestamp: Date.now() });
     } catch (error) {
-      res.json({ code: 400, message: '灵宠不存在', timestamp: Date.now() });
+      if (error instanceof Error && error.message.includes('不存在')) {
+        res.status(400).json({ code: 400, message: '灵宠不存在', timestamp: Date.now() });
+      } else {
+        next(error);
+      }
     }
   }
 
@@ -135,7 +140,7 @@ export class ItemController {
     try {
       const userId = req.userId!;
       const petId = req.params.petId;
-      const exp = parseInt(req.body.exp) || 50;
+      const exp = Math.min(Math.max(parseInt(req.body.exp) || 50, 1), 1000);
 
       const pet = petRepository.feedPet(userId, petId, exp);
       if (!pet) {
@@ -184,7 +189,7 @@ export class ItemController {
     try {
       const userId = req.userId!;
       const herbId = req.params.herbId;
-      const quantity = parseInt(req.body.quantity) || 1;
+      const quantity = Math.min(Math.max(1, parseInt(req.body.quantity) || 1), 10000);
 
       const herb = herbRepository.addHerb(userId, herbId, quantity);
       res.json({ code: 0, message: '添加成功', data: herb, timestamp: Date.now() });
@@ -197,53 +202,71 @@ export class ItemController {
     try {
       const userId = req.userId!;
       const herbId = req.params.herbId;
-      const quantity = parseInt(req.body.quantity) || 1;
+      const quantity = Math.min(Math.max(1, parseInt(req.body.quantity) || 1), 99);
 
-      const herb = herbRepository.findById(herbId);
-      if (!herb) {
-        res.json({ code: 400, message: '药材不存在', timestamp: Date.now() });
-        return;
-      }
+      const { withTransactionSync } = require('../models/database');
 
-      const success = herbRepository.useHerb(userId, herbId, quantity);
-      if (!success) {
+      const result = withTransactionSync(() => {
+        const herb = herbRepository.findById(herbId);
+        if (!herb) return { error: '药材不存在' };
+
+        const success = herbRepository.useHerb(userId, herbId, quantity);
+        if (!success) return null;
+
+        // 根据药材效果类型应用效果
+        let effectDescription = '';
+        const totalEffect = herb.effect_value * quantity;
+
+        switch (herb.effect_type) {
+          case 'qi_boost':
+          case 'qi_bonus': {
+            const qiGain = Math.floor(totalEffect);
+            userRepository.addQi(userId, qiGain);
+            effectDescription = `真气 +${qiGain}`;
+            break;
+          }
+          case 'all': {
+            const qiGain = Math.floor(totalEffect * 10);
+            userRepository.addQi(userId, qiGain);
+            effectDescription = `全属性提升，真气 +${qiGain}`;
+            break;
+          }
+          case 'fire':
+          case 'ice':
+          case 'thunder': {
+            const qiGain = Math.floor(totalEffect * 5);
+            userRepository.addQi(userId, qiGain);
+            effectDescription = `${herb.effect_type === 'fire' ? '火' : herb.effect_type === 'ice' ? '冰' : '雷'}属性提升，真气 +${qiGain}`;
+            break;
+          }
+          case 'material':
+            effectDescription = '材料已消耗，可用于炼丹';
+            break;
+          default:
+            effectDescription = '使用成功';
+        }
+
+        return { herb, effectDescription, totalEffect };
+      });
+
+      if (!result) {
         res.json({ code: 400, message: '药材数量不足', timestamp: Date.now() });
         return;
       }
 
-      // 根据药材效果类型应用效果
-      let effectDescription = '';
-      const totalEffect = herb.effect_value * quantity;
-
-      switch (herb.effect_type) {
-        case 'qi_boost': {
-          const cultivation = userRepository.getCultivation(userId);
-          if (cultivation) {
-            userRepository.updateCultivation(userId, {
-              total_qi: cultivation.total_qi + totalEffect,
-              current_qi: cultivation.current_qi + totalEffect,
-            });
-          }
-          effectDescription = `真气 +${totalEffect}`;
-          break;
-        }
-        case 'exp_boost': {
-          // 灵宠经验或其他经验加成
-          effectDescription = `经验 +${totalEffect}`;
-          break;
-        }
-        default:
-          effectDescription = '使用成功';
+      if ('error' in result) {
+        res.json({ code: 400, message: result.error, timestamp: Date.now() });
+        return;
       }
 
       res.json({
         code: 0,
-        message: `使用成功！${effectDescription}`,
+        message: `使用成功！${result.effectDescription}`,
         data: {
           herb_id: herbId,
           quantity_used: quantity,
-          effect_type: herb.effect_type,
-          effect_value: totalEffect,
+          effect_type: result.herb.effect_type,
+          effect_value: result.totalEffect,
           currency: userRepository.getCurrency(userId),
         },
         timestamp: Date.now(),
@@ -295,19 +318,26 @@ export class ItemController {
         return;
       }
 
-      const currency = (artifact.price_currency || 'copper') as CurrencyType;
-      if (!userRepository.deductCurrency(userId, artifact.price, currency)) {
-        res.json({ code: 400, message: `${getCurrencyName(currency)}不足`, timestamp: Date.now() });
+      const { withTransactionSync } = require('../models/database');
+      const result = withTransactionSync(() => {
+        const currency = (artifact.price_currency || 'copper') as CurrencyType;
+        if (!userRepository.deductCurrency(userId, artifact.price, currency)) {
+          return null;
+        }
+        artifactRepository.addArtifact(userId, artifactId, 1);
+        taskService.onBuy(userId);
+        return { artifact, currency: userRepository.getCurrency(userId) };
+      });
+
+      if (!result) {
+        res.json({ code: 400, message: `${getCurrencyName((artifact.price_currency || 'copper') as CurrencyType)}不足`, timestamp: Date.now() });
         return;
       }
-
-      artifactRepository.addArtifact(userId, artifactId, 1);
-      taskService.onBuy(userId);
 
       res.json({
         code: 0,
         message: '购买成功',
-        data: { artifact, currency: userRepository.getCurrency(userId) },
+        data: result,
         timestamp: Date.now(),
       });
     } catch (error) {
@@ -334,19 +364,26 @@ export class ItemController {
         return;
       }
 
-      const currency = (pet.price_currency || 'copper') as CurrencyType;
-      if (!userRepository.deductCurrency(userId, pet.price, currency)) {
-        res.json({ code: 400, message: `${getCurrencyName(currency)}不足`, timestamp: Date.now() });
+      const { withTransactionSync } = require('../models/database');
+      const result = withTransactionSync(() => {
+        const currency = (pet.price_currency || 'copper') as CurrencyType;
+        if (!userRepository.deductCurrency(userId, pet.price, currency)) {
+          return null;
+        }
+        const newPet = petRepository.addPet(userId, petId, customName);
+        taskService.onBuy(userId);
+        return { pet: newPet, currency: userRepository.getCurrency(userId) };
+      });
+
+      if (!result) {
+        res.json({ code: 400, message: `${getCurrencyName((pet.price_currency || 'copper') as CurrencyType)}不足`, timestamp: Date.now() });
         return;
       }
-
-      const newPet = petRepository.addPet(userId, petId, customName);
-      taskService.onBuy(userId);
 
       res.json({
         code: 0,
         message: '购买成功',
-        data: { pet: newPet, currency: userRepository.getCurrency(userId) },
+        data: result,
         timestamp: Date.now(),
       });
     } catch (error) {
@@ -359,7 +396,7 @@ export class ItemController {
     try {
       const userId = req.userId!;
       const herbId = req.params.herbId;
-      const quantity = parseInt(req.body.quantity) || 1;
+      const quantity = Math.min(Math.max(1, parseInt(req.body.quantity) || 1), 99);
 
       const herb = herbRepository.findById(herbId);
       if (!herb) {
@@ -367,21 +404,27 @@ export class ItemController {
         return;
       }
 
-      const currency = (herb.price_currency || 'copper') as CurrencyType;
-      const totalPrice = herb.price * quantity;
+      const { withTransactionSync } = require('../models/database');
+      const result = withTransactionSync(() => {
+        const currency = (herb.price_currency || 'copper') as CurrencyType;
+        const totalPrice = herb.price * quantity;
+        if (!userRepository.deductCurrency(userId, totalPrice, currency)) {
+          return null;
+        }
+        herbRepository.addHerb(userId, herbId, quantity);
+        taskService.onBuy(userId);
+        return { herb, quantity, currency: userRepository.getCurrency(userId) };
+      });
 
-      if (!userRepository.deductCurrency(userId, totalPrice, currency)) {
-        res.json({ code: 400, message: `${getCurrencyName(currency)}不足`, timestamp: Date.now() });
+      if (!result) {
+        res.json({ code: 400, message: `${getCurrencyName((herb.price_currency || 'copper') as CurrencyType)}不足`, timestamp: Date.now() });
         return;
       }
-
-      herbRepository.addHerb(userId, herbId, quantity);
-      taskService.onBuy(userId);
 
       res.json({
         code: 0,
         message: '购买成功',
-        data: { herb, quantity, currency: userRepository.getCurrency(userId) },
+        data: result,
         timestamp: Date.now(),
       });
     } catch (error) {
@@ -410,9 +453,11 @@ export class ItemController {
       let streakDays = 1;
 
       if (lastCheckin) {
-        const lastDate = new Date(lastCheckin.checkin_date);
-        const todayDate = new Date(today);
-        const diffDays = Math.floor((todayDate.getTime() - lastDate.getTime()) / 86400000);
+        const [ly, lm, ld] = lastCheckin.checkin_date.split('-').map(Number);
+        const [ty, tm, td] = today.split('-').map(Number);
+        const diffDays = Math.round(
+          (Date.UTC(ty, tm - 1, td) - Date.UTC(ly, lm - 1, ld)) / 86400000
+        );
 
         if (diffDays === 1) {
           streakDays = lastCheckin.streak_days + 1;
@@ -421,13 +466,16 @@ export class ItemController {
         }
       }
 
-      const baseBonus = 30 + Math.floor(Math.random() * 71);
+      const baseBonus = 30 + crypto.randomInt(71);
       const streakBonus = Math.min(streakDays * 10, 200);
       const totalBonus = baseBonus + streakBonus;
 
-      userRepository.addCopper(userId, totalBonus);
-      checkinRepository.create(userId, today, totalBonus, streakDays);
-      taskService.onCheckin(userId);
+      const { withTransactionSync } = require('../models/database');
+      withTransactionSync(() => {
+        checkinRepository.create(userId, today, totalBonus, streakDays);
+        userRepository.addCopper(userId, totalBonus);
+        taskService.onCheckin(userId);
+      });
 
       res.json({
         code: 0,

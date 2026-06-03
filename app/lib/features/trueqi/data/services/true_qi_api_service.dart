@@ -7,22 +7,15 @@ class TrueQiApiService {
 
   TrueQiApiService(this._apiClient);
 
-  /// 获取当前真气和用户信息（复用 profile 接口）
+  /// 获取当前真气概览（调用 /true-qi/overview 端点）
   Future<TrueQiResponse> getTrueQi() async {
-    final response = await _apiClient.get(ApiConstants.profile);
+    final response = await _apiClient.get('/true-qi/overview');
     final data = response.data['data'];
     return TrueQiResponse(
-      currentTrueQi: data['true_qi'] as int,
-      dailyTrueQi: data['daily_steps'] as int,
-      multiplier: (data['realm']?['multiplier'] as num?)?.toDouble() ?? 1.0,
-      realm: data['realm'] != null 
-          ? RealmInfo(
-              id: data['realm']['id'],
-              name: data['realm']['name'],
-              level: data['realm']['level'],
-              multiplier: (data['realm']['multiplier'] as num).toDouble(),
-            )
-          : null,
+      currentTrueQi: data['current_qi'] as int? ?? 0,
+      dailyTrueQi: (data['today']?['total'] as int?) ?? (data['today_earned'] as int?) ?? 0,
+      multiplier: 1.0,
+      realm: null,
     );
   }
 

@@ -5,6 +5,7 @@ import { skillService } from './skill.service';
 import { pillRepository } from '../models/pill.repository';
 import { skillRepository } from '../models/skill.repository';
 import { VIP_CONFIG } from '../models/vip.repository';
+import { ValidationError, NotFoundError, ForbiddenError, ConflictError } from '../utils/errors';
 
 export interface OrderInfo extends Order {
   product_name?: string;
@@ -16,7 +17,7 @@ export class OrderService {
   createVipOrder(userId: string, level: number): Order {
     const config = VIP_CONFIG[level];
     if (!config || level === 0) {
-      throw new Error('无效的VIP等级');
+      throw new ValidationError('无效的VIP等级');
     }
 
     const order = orderRepository.create(userId, {
@@ -30,15 +31,18 @@ export class OrderService {
 
   // 创建丹药订单
   createPillOrder(userId: string, pillId: string, quantity: number = 1): Order {
+    if (quantity < 1) throw new ValidationError('数量必须大于0');
+
     const pill = pillService.getPillDetail(pillId);
     if (!pill) {
-      throw new Error('丹药不存在');
+      throw new NotFoundError('丹药不存在');
     }
 
     const order = orderRepository.create(userId, {
       order_type: 'pill',
       product_id: pillId,
       amount: pill.price * quantity,
+      quantity,
     });
 
     return order;
@@ -48,11 +52,11 @@ export class OrderService {
   getOrder(orderId: string, userId: string): OrderInfo {
     const order = orderRepository.findById(orderId);
     if (!order) {
-      throw new Error('订单不存在');
+      throw new NotFoundError('订单不存在');
     }
 
     if (order.user_id !== userId) {
-      throw new Error('无权查看此订单');
+      throw new ForbiddenError('无权查看此订单');
     }
 
     // 获取产品信息
@@ -78,40 +82,44 @@ export class OrderService {
   simulatePayment(orderId: string, userId: string): { success: boolean; message: string } {
     const order = orderRepository.findById(orderId);
     if (!order) {
-      throw new Error('订单不存在');
+      throw new NotFoundError('订单不存在');
     }
 
     if (order.user_id !== userId) {
-      throw new Error('无权操作此订单');
+      throw new ForbiddenError('无权操作此订单');
     }
 
     if (order.status !== 'pending') {
-      throw new Error('订单状态异常');
+      throw new ConflictError('订单状态异常');
     }
 
-    // 模拟支付成功
-    orderRepository.markAsPaid(orderId, 'simulate', `sim_${Date.now()}`);
+    const { withTransactionSync } = require('../models/database');
 
-    // 发放商品
-    this.deliverProduct(order);
+    return withTransactionSync(() => {
+      // 模拟支付成功
+      orderRepository.markAsPaid(orderId, 'simulate', `sim_${Date.now()}`);
 
-    return { success: true, message: '支付成功' };
+      // 发放商品
+      this.deliverProduct(order);
+
+      return { success: true, message: '支付成功' };
+    });
   }
 
   // 取消订单
   cancelOrder(orderId: string, userId: string): { success: boolean; message: string } {
     const order = orderRepository.findById(orderId);
     if (!order) {
-      throw new Error('订单不存在');
+      throw new NotFoundError('订单不存在');
     }
 
     if (order.user_id !== userId) {
-      throw new Error('无权操作此订单');
+      throw new ForbiddenError('无权操作此订单');
     }
 
     const success = orderRepository.cancel(orderId);
     if (!success) {
-      throw new Error('订单无法取消');
+      throw new ConflictError('订单无法取消');
     }
 
     return { success: true, message: '订单已取消' };
@@ -130,7 +138,7 @@ export class OrderService {
       }
       case 'pill': {
         // 将丹药添加到用户库存
-        pillRepository.addUserPill(order.user_id, order.product_id, 1);
+        pillRepository.addUserPill(order.user_id, order.product_id, order.quantity || 1);
         break;
       }
       case 'skill': {

@@ -47,7 +47,7 @@ export class PillRepository {
   // 获取用户丹药库存
   getUserPills(userId: string): (UserPill & Pill)[] {
     const stmt = db.prepare(`
-      SELECT up.*, p.name, p.description, p.effect_type, p.effect_value, p.duration_hours, p.price
+      SELECT up.*, p.name as pill_name, p.description, p.effect_type, p.effect_value, p.duration_hours, p.price, up.created_at as purchased_at
       FROM user_pills up
       JOIN pills p ON up.pill_id = p.id
       WHERE up.user_id = ? AND up.quantity > 0
@@ -65,6 +65,7 @@ export class PillRepository {
 
   // 添加丹药到用户库存
   addUserPill(userId: string, pillId: string, quantity: number = 1): UserPill {
+    if (quantity < 1) throw new Error('数量必须大于0');
     const existing = db.prepare('SELECT * FROM user_pills WHERE user_id = ? AND pill_id = ?').get(userId, pillId) as UserPill | undefined;
     const now = new Date().toISOString();
 
@@ -88,25 +89,42 @@ export class PillRepository {
     }
   }
 
-  // 使用丹药（减少库存）
+  // 使用丹药（原子操作，防止负数库存）
   useUserPill(userId: string, pillId: string): boolean {
-    const quantity = this.getUserPillQuantity(userId, pillId);
-    if (quantity <= 0) return false;
-
     const stmt = db.prepare(`
-      UPDATE user_pills SET quantity = quantity - 1, updated_at = ? 
-      WHERE user_id = ? AND pill_id = ?
+      UPDATE user_pills SET quantity = quantity - 1, updated_at = ?
+      WHERE user_id = ? AND pill_id = ? AND quantity > 0
     `);
     const result = stmt.run(new Date().toISOString(), userId, pillId);
     return result.changes > 0;
   }
 
-  // 创建丹药效果
+  // 创建丹药效果（同类型效果刷新而非叠加）
   createPillEffect(userId: string, pillId: string, pill: Pill): PillEffect {
-    const id = uuidv4();
     const now = new Date();
     const expiresAt = new Date(now.getTime() + pill.duration_hours * 60 * 60 * 1000);
 
+    // 检查是否已有同类型活跃效果，有则刷新
+    const existing = db.prepare(`
+      SELECT id FROM pill_effects
+      WHERE user_id = ? AND effect_type = ? AND expires_at > ?
+    `).get(userId, pill.effect_type, now.toISOString()) as { id: string } | undefined;
+
+    if (existing) {
+      db.prepare(`UPDATE pill_effects SET effect_value = ?, expires_at = ?, pill_id = ? WHERE id = ?`)
+        .run(pill.effect_value, expiresAt.toISOString(), pillId, existing.id);
+      return {
+        id: existing.id,
+        user_id: userId,
+        pill_id: pillId,
+        effect_type: pill.effect_type,
+        effect_value: pill.effect_value,
+        expires_at: expiresAt.toISOString(),
+        created_at: now.toISOString(),
+      };
+    }
+
+    const id = uuidv4();
     const stmt = db.prepare(`
       INSERT INTO pill_effects (id, user_id, pill_id, effect_type, effect_value, expires_at, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)

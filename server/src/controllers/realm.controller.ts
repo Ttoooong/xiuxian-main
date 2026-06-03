@@ -9,11 +9,32 @@ export class RealmController {
     try {
       const userId = req.userId!;
       const status = realmService.getBreakthroughStatus(userId);
-      
+
+      // 转换为 snake_case 以匹配前端期望
+      const data = {
+        can_breakthrough: status.canBreakthrough,
+        reason: status.reason,
+        current_realm: {
+          level: status.currentRealm.level,
+          name: status.currentRealm.name,
+        },
+        target_realm: {
+          level: status.targetRealm.level,
+          name: status.targetRealm.name,
+          qi_required: status.targetRealm.qiRequired,
+        },
+        task: status.task ? {
+          id: status.task.id,
+          status: status.task.status,
+          progress: status.task.progress,
+          expires_at: status.task.expiresAt,
+        } : undefined,
+      };
+
       res.json({
         code: 0,
         message: 'success',
-        data: status,
+        data,
         timestamp: Date.now(),
       });
     } catch (error) {
@@ -65,11 +86,19 @@ export class RealmController {
   getAllRealms(req: Request, res: Response, next: NextFunction): void {
     try {
       const realms = realmService.getAllRealms();
-      
+
+      // 转换为 snake_case 以匹配前端期望
+      const data = realms.map(r => ({
+        level: r.level,
+        name: r.name,
+        qi_required: r.qiRequired,
+        task: r.task,
+      }));
+
       res.json({
         code: 0,
         message: 'success',
-        data: realms,
+        data,
         timestamp: Date.now(),
       });
     } catch (error) {
@@ -82,11 +111,17 @@ export class RealmController {
     try {
       const userId = req.userId!;
       const cultivation = realmService.getUserRealm(userId);
-      
+
+      // 计算境界倍率
+      const multiplier = 1.0 + (cultivation?.realm_level ?? 0) * 0.05;
+
       res.json({
         code: 0,
         message: 'success',
-        data: cultivation,
+        data: {
+          ...cultivation,
+          multiplier,
+        },
         timestamp: Date.now(),
       });
     } catch (error) {

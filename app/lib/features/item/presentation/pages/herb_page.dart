@@ -127,7 +127,7 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
                   width: 60,
                   height: 60,
                   decoration: BoxDecoration(
-                    color: rarityColor.withOpacity(0.1),
+                    color: rarityColor.withValues(alpha:0.1),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: rarityColor, width: 2),
                   ),
@@ -155,7 +155,7 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: rarityColor.withOpacity(0.1),
+                              color: rarityColor.withValues(alpha:0.1),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
@@ -274,7 +274,7 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
                   width: 50,
                   height: 50,
                   decoration: BoxDecoration(
-                    color: rarityColor.withOpacity(0.1),
+                    color: rarityColor.withValues(alpha:0.1),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
@@ -297,7 +297,7 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                             decoration: BoxDecoration(
-                              color: Colors.amber.withOpacity(0.1),
+                              color: Colors.amber.withValues(alpha:0.1),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Row(

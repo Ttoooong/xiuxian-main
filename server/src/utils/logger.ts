@@ -43,37 +43,3 @@ export const logger = winston.createLogger({
   defaultMeta: { service: 'xiuxian-api' },
   transports,
 });
-
-export function logRequest(req: any): void {
-  logger.info('HTTP Request', {
-    method: req.method,
-    path: req.path,
-    query: req.query,
-    ip: req.ip,
-    userId: req.userId,
-  });
-}
-
-export function logResponse(req: any, res: any, duration: number): void {
-  const level = res.statusCode >= 400 ? 'warn' : 'info';
-  logger[level]('HTTP Response', {
-    method: req.method,
-    path: req.path,
-    statusCode: res.statusCode,
-    duration,
-    userId: req.userId,
-  });
-}
-
-export function logError(error: Error, context?: Record<string, any>): void {
-  logger.error('Error occurred', {
-    message: error.message,
-    stack: error.stack,
-    ...context,
-  });
-}
-
-export function logPerformance(operation: string, duration: number, metadata?: Record<string, any>): void {
-  const level = duration > 1000 ? 'warn' : 'info';
-  logger[level](`Performance: ${operation}`, { duration, ...metadata });
-}

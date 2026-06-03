@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { healthController } from '../controllers/health.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
-import { validate, healthDataSchema } from '../validators';
+import { validate, healthDataSchema, meditationSchema } from '../validators';
 
 const router = Router();
 
@@ -9,7 +9,7 @@ const router = Router();
 router.use(authMiddleware);
 
 router.post('/sync', validate(healthDataSchema), healthController.syncHealthData.bind(healthController));
-router.post('/meditation', healthController.logMeditation.bind(healthController));
+router.post('/meditation', validate(meditationSchema), healthController.logMeditation.bind(healthController));
 router.get('/today', healthController.getTodayData.bind(healthController));
 router.get('/history', healthController.getHistoryData.bind(healthController));
 router.get('/stats', healthController.getStats.bind(healthController));

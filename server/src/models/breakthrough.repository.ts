@@ -157,6 +157,43 @@ export class BreakthroughRepository {
     return this.findById(id)!;
   }
 
+  // 创建突破任务（破境丹减免版）
+  createWithEase(userId: string, targetRealm: number, easeRate: number): BreakthroughTask {
+    const id = uuidv4();
+    const now = new Date().toISOString();
+    const config = REALM_CONFIG[targetRealm];
+
+    if (!config) {
+      throw new Error(`Invalid target realm: ${targetRealm}`);
+    }
+
+    // 任务有效期：7天
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7);
+
+    // 按 easeRate 降低任务需求
+    const easeMultiplier = 1 - Math.min(easeRate, 0.5);
+
+    const stmt = db.prepare(`
+      INSERT INTO breakthrough_tasks
+      (id, user_id, target_realm, status, required_steps, required_running, required_cycling,
+       required_exercise, current_steps, current_running, current_cycling, current_exercise,
+       started_at, expires_at, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?)
+    `);
+
+    stmt.run(
+      id, userId, targetRealm, BreakthroughStatus.IN_PROGRESS,
+      Math.floor((config.task.required_steps || 0) * easeMultiplier),
+      Math.floor((config.task.required_running || 0) * easeMultiplier),
+      Math.floor((config.task.required_cycling || 0) * easeMultiplier),
+      Math.floor((config.task.required_exercise || 0) * easeMultiplier),
+      now, expiresAt.toISOString(), now, now
+    );
+
+    return this.findById(id)!;
+  }
+
   // 根据 ID 查找任务
   findById(id: string, tx?: TransactionWrapper): BreakthroughTask | null {
     if (tx) {
@@ -233,28 +270,28 @@ export class BreakthroughRepository {
     return this.findById(id, tx);
   }
 
-  // 完成突破任务
-  complete(id: string): BreakthroughTask | null {
+  // 完成突破任务（原子状态转换，防止重复完成）
+  complete(id: string): { task: BreakthroughTask | null; success: boolean } {
     const now = new Date().toISOString();
     const stmt = db.prepare(`
-      UPDATE breakthrough_tasks 
+      UPDATE breakthrough_tasks
       SET status = ?, completed_at = ?, updated_at = ?
-      WHERE id = ?
+      WHERE id = ? AND status = ?
     `);
-    stmt.run(BreakthroughStatus.COMPLETED, now, now, id);
-    return this.findById(id);
+    const result = stmt.run(BreakthroughStatus.COMPLETED, now, now, id, BreakthroughStatus.IN_PROGRESS);
+    return { task: this.findById(id), success: result.changes > 0 };
   }
 
-  // 任务失败（过期）
-  fail(id: string): BreakthroughTask | null {
+  // 任务失败（过期，原子状态转换）
+  fail(id: string): { task: BreakthroughTask | null; success: boolean } {
     const now = new Date().toISOString();
     const stmt = db.prepare(`
-      UPDATE breakthrough_tasks 
+      UPDATE breakthrough_tasks
       SET status = ?, updated_at = ?
-      WHERE id = ?
+      WHERE id = ? AND status = ?
     `);
-    stmt.run(BreakthroughStatus.FAILED, now, id);
-    return this.findById(id);
+    const result = stmt.run(BreakthroughStatus.FAILED, now, id, BreakthroughStatus.IN_PROGRESS);
+    return { task: this.findById(id), success: result.changes > 0 };
   }
 
   // 检查任务是否完成
@@ -275,20 +312,29 @@ export class BreakthroughRepository {
     exercise: { current: number; required: number; percent: number };
     overall: number;
   } {
-    const stepsPercent = task.required_steps > 0 
-      ? Math.min(100, (task.current_steps / task.required_steps) * 100) 
-      : 100;
-    const runningPercent = task.required_running > 0 
-      ? Math.min(100, (task.current_running / task.required_running) * 100) 
-      : 100;
-    const cyclingPercent = task.required_cycling > 0 
-      ? Math.min(100, (task.current_cycling / task.required_cycling) * 100) 
-      : 100;
-    const exercisePercent = task.required_exercise > 0 
-      ? Math.min(100, (task.current_exercise / task.required_exercise) * 100) 
-      : 100;
+    const stepsPercent = task.required_steps > 0
+      ? Math.min(1, task.current_steps / task.required_steps)
+      : 1;
+    const runningPercent = task.required_running > 0
+      ? Math.min(1, task.current_running / task.required_running)
+      : 1;
+    const cyclingPercent = task.required_cycling > 0
+      ? Math.min(1, task.current_cycling / task.required_cycling)
+      : 1;
+    const exercisePercent = task.required_exercise > 0
+      ? Math.min(1, task.current_exercise / task.required_exercise)
+      : 1;
 
-    const overall = (stepsPercent + runningPercent + cyclingPercent + exercisePercent) / 4;
+    // 只对有实际需求的项目求平均，需求为0的项目不参与计算
+    const percents: number[] = [];
+    if (task.required_steps > 0) percents.push(stepsPercent);
+    if (task.required_running > 0) percents.push(runningPercent);
+    if (task.required_cycling > 0) percents.push(cyclingPercent);
+    if (task.required_exercise > 0) percents.push(exercisePercent);
+
+    const overall = percents.length > 0
+      ? percents.reduce((sum, p) => sum + p, 0) / percents.length
+      : 1;
 
     return {
       steps: { current: task.current_steps, required: task.required_steps, percent: stepsPercent },

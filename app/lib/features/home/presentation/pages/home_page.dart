@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/game_config_service.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -12,21 +13,6 @@ import '../../../auth/presentation/bloc/auth_state.dart';
 import '../../../auth/data/models/user_model.dart';
 import '../../../health/data/services/auto_sync_service.dart';
 import '../../../realm/data/services/realm_api_service.dart';
-import '../../../realm/presentation/pages/realm_page.dart';
-import '../../../pill/presentation/pages/pill_page.dart';
-import '../../../health/presentation/pages/health_sync_page.dart';
-import '../../../trueqi/presentation/pages/true_qi_log_page.dart';
-import '../../../rank/presentation/pages/rank_page.dart';
-import '../../../sect/presentation/pages/sect_page.dart';
-import '../../../skill/presentation/pages/skill_page.dart';
-import '../../../settings/presentation/pages/settings_page.dart';
-import '../../../achievement/presentation/pages/achievement_page.dart';
-import '../../../notification/presentation/pages/notification_page.dart';
-import '../../../chat/presentation/pages/chat_page.dart';
-import '../../../task/presentation/pages/task_page.dart';
-import '../../../heaven_trial/presentation/pages/heaven_trial_page.dart';
-import '../../../friend/presentation/pages/friend_page.dart';
-import '../../../item/presentation/pages/items_screen.dart';
 import '../../../item/data/services/item_api_service.dart';
 import '../../../item/data/models/item_model.dart';
 import '../../../../core/network/api_client.dart';
@@ -57,6 +43,27 @@ class _HomePageState extends State<HomePage> {
           SnackBar(
             content: Text('今日运动数据已自动同步（${result.steps}步，+${result.earnedQi}真气）'),
             backgroundColor: Colors.green,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      } else if (result.noPermission) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('未授权健康数据权限，请在设置中开启'),
+            backgroundColor: Colors.amber.shade700,
+            duration: const Duration(seconds: 4),
+            action: SnackBarAction(
+              label: '去设置',
+              textColor: Colors.white,
+              onPressed: () => context.push('/health'),
+            ),
+          ),
+        );
+      } else if (result.error != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('健康数据同步失败：${result.error}'),
+            backgroundColor: Colors.red,
             duration: const Duration(seconds: 3),
           ),
         );
@@ -186,7 +193,7 @@ class _PracticeTab extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [
             Theme.of(context).primaryColor,
-            Theme.of(context).primaryColor.withOpacity(0.8),
+            Theme.of(context).primaryColor.withValues(alpha:0.8),
           ],
         ),
       ),
@@ -200,8 +207,13 @@ class _PracticeTab extends StatelessWidget {
                 children: [
                   CircleAvatar(
                     radius: 24,
-                    backgroundColor: Colors.white.withOpacity(0.2),
-                    child: const Icon(Icons.person, color: Colors.white),
+                    backgroundColor: Colors.white.withValues(alpha:0.2),
+                    backgroundImage: user?.avatar != null && user!.avatar!.isNotEmpty
+                        ? NetworkImage(user.avatar!)
+                        : null,
+                    child: user?.avatar == null || user!.avatar!.isEmpty
+                        ? const Icon(Icons.person, color: Colors.white)
+                        : null,
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -220,7 +232,7 @@ class _PracticeTab extends StatelessWidget {
                         Text(
                           user?.realm?.name ?? '练气期一层',
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.9),
+                            color: Colors.white.withValues(alpha:0.9),
                             fontSize: 14,
                           ),
                         ),
@@ -251,12 +263,7 @@ class _PracticeTab extends StatelessWidget {
                           ),
                       ],
                     ),
-                    onPressed: () {
-                      Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const NotificationPage()));
-                    },
+                    onPressed: () => context.push('/notification'),
                   ),
                 ],
               ),
@@ -306,7 +313,7 @@ class _PracticeTab extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: AppTheme.trueQiColor.withOpacity(0.1),
+                    color: AppTheme.trueQiColor.withValues(alpha:0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(Icons.bolt, color: AppTheme.trueQiColor),
@@ -322,7 +329,7 @@ class _PracticeTab extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _buildStatItem(
-                    '累计真气', '${user?.trueQi ?? 0}', AppTheme.trueQiColor),
+                    '今日真气', '${user?.trueQi ?? 0}', AppTheme.trueQiColor),
                 Container(
                     width: 1, height: 40, color: Colors.grey.shade300),
                 _buildStatItem(
@@ -371,7 +378,7 @@ class _PracticeTab extends StatelessWidget {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: AppTheme.stepsColor.withOpacity(0.1),
+                        color: AppTheme.stepsColor.withValues(alpha:0.1),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child:
@@ -384,13 +391,7 @@ class _PracticeTab extends StatelessWidget {
                   ],
                 ),
                 TextButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const HealthSyncPage()),
-                    );
-                  },
+                  onPressed: () => context.push('/health'),
                   child: const Text('同步'),
                 ),
               ],
@@ -449,18 +450,15 @@ class _PracticeTab extends StatelessWidget {
               children: [
                 _buildActionButton(Icons.history, '真气流水',
                     AppTheme.trueQiColor, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const TrueQiLogPage()));
+                  context.push('/trueqi-log');
                 }),
                 _buildActionButton(Icons.health_and_safety, '健康同步',
                     AppTheme.stepsColor, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const HealthSyncPage()));
+                  context.push('/health');
                 }),
                 _buildActionButton(
                     Icons.leaderboard, '仙榜排名', AppTheme.realmColor, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const RankPage()));
+                  context.push('/rank');
                 }),
               ],
             ),
@@ -469,18 +467,15 @@ class _PracticeTab extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _buildActionButton(Icons.group, '宗门', AppTheme.sectColor, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const SectPage()));
+                  context.push('/sect');
                 }),
                 _buildActionButton(
                     Icons.fitness_center, '功法', AppTheme.realmColor, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const SkillPage()));
+                  context.push('/skill');
                 }),
                 _buildActionButton(
                     Icons.medication, '灵丹', AppTheme.trueQiColor, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const PillPage()));
+                  context.push('/pill');
                 }),
               ],
             ),
@@ -490,21 +485,14 @@ class _PracticeTab extends StatelessWidget {
               children: [
                 _buildActionButton(
                     Icons.emoji_events, '成就', AppTheme.trueQiColor, () {
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const AchievementPage()));
+                  context.push('/achievement');
                 }),
                 _buildActionButton(Icons.chat, '消息', AppTheme.sectColor, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const ChatListPage()));
+                  context.push('/chat');
                 }),
                 _buildActionButton(
                     Icons.notifications, '通知', AppTheme.realmColor, () {
-                  Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const NotificationPage()));
+                  context.push('/notification');
                 }),
               ],
             ),
@@ -513,17 +501,14 @@ class _PracticeTab extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _buildActionButton(Icons.assignment, '任务', Colors.teal, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const TaskPage()));
+                  context.push('/task');
                 }),
                 _buildActionButton(
                     Icons.flash_on, '天劫', Colors.deepPurple, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const HeavenTrialPage()));
+                  context.push('/heaven-trial');
                 }),
                 _buildActionButton(Icons.people, '好友', Colors.pink, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const FriendPage()));
+                  context.push('/friend');
                 }),
               ],
             ),
@@ -532,8 +517,7 @@ class _PracticeTab extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _buildActionButton(Icons.inventory_2, '物品', Colors.indigo, () {
-                  Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const ItemsScreen()));
+                  context.push('/items');
                 }),
                 _buildActionButton(
                     Icons.card_giftcard, '签到', Colors.amber, () {
@@ -558,7 +542,7 @@ class _PracticeTab extends StatelessWidget {
             width: 56,
             height: 56,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
+              color: color.withValues(alpha:0.1),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(icon, color: color),
@@ -577,9 +561,15 @@ class _PracticeTab extends StatelessWidget {
     Map<String, dynamic>? status;
     try {
       status = await itemApi.getCheckinStatus();
-    } catch (_) {}
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('查询签到状态失败')),
+        );
+      }
+    }
 
-    final alreadyCheckedIn = status?['checked_in'] as bool? ?? false;
+    final alreadyCheckedIn = status?['checked_in_today'] as bool? ?? false;
 
     if (!context.mounted) return;
 
@@ -602,7 +592,7 @@ class _PracticeTab extends StatelessWidget {
             ),
             if (status != null) ...[
               const SizedBox(height: 8),
-              Text('连续签到: ${status['streak'] ?? 0} 天',
+              Text('连续签到: ${status['current_streak'] ?? 0} 天',
                   style: TextStyle(color: Colors.grey.shade600)),
             ],
           ],
@@ -619,7 +609,7 @@ class _PracticeTab extends StatelessWidget {
                 try {
                   final result = await itemApi.checkin();
                   if (context.mounted) {
-                    final reward = result['reward'] ?? 0;
+                    final reward = result['bonus'] ?? 0;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text('签到成功！获得 $reward 铜钱'),
@@ -630,7 +620,7 @@ class _PracticeTab extends StatelessWidget {
                 } catch (e) {
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('签到失败: $e'), backgroundColor: Colors.red),
+                      const SnackBar(content: Text('签到失败，请重试'), backgroundColor: Colors.red),
                     );
                   }
                 }
@@ -691,13 +681,7 @@ class _RealmTab extends StatelessWidget {
                   SizedBox(
                     width: double.infinity,
                     child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const RealmPage()),
-                        );
-                      },
+                      onPressed: () => context.push('/realm'),
                       icon: const Icon(Icons.arrow_forward),
                       label: const Text('查看完整境界与突破'),
                     ),
@@ -730,7 +714,7 @@ class _RealmTab extends StatelessWidget {
                   end: Alignment.bottomRight,
                   colors: [
                     AppTheme.realmColor,
-                    AppTheme.realmColor.withOpacity(0.7),
+                    AppTheme.realmColor.withValues(alpha:0.7),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(20),
@@ -956,7 +940,9 @@ class _ProfileTabState extends State<_ProfileTab> {
     try {
       final data = await _itemApi.getCurrency();
       if (mounted) setState(() => _currency = data);
-    } catch (_) {}
+    } catch (_) {
+      debugPrint('加载货币信息失败');
+    }
   }
 
   @override
@@ -1060,9 +1046,14 @@ class _ProfileTabState extends State<_ProfileTab> {
             CircleAvatar(
               radius: 32,
               backgroundColor:
-                  Theme.of(context).primaryColor.withOpacity(0.1),
-              child: Icon(Icons.person,
-                  size: 32, color: Theme.of(context).primaryColor),
+                  Theme.of(context).primaryColor.withValues(alpha:0.1),
+              backgroundImage: user?.avatar != null && user!.avatar!.isNotEmpty
+                  ? NetworkImage(user.avatar!)
+                  : null,
+              child: user?.avatar == null || user!.avatar!.isEmpty
+                  ? Icon(Icons.person,
+                      size: 32, color: Theme.of(context).primaryColor)
+                  : null,
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -1085,10 +1076,7 @@ class _ProfileTabState extends State<_ProfileTab> {
             ),
             IconButton(
               icon: const Icon(Icons.chevron_right),
-              onPressed: () {
-                Navigator.push(context,
-                    MaterialPageRoute(builder: (_) => const SettingsPage()));
-              },
+              onPressed: () => context.push('/settings'),
             ),
           ],
         ),
@@ -1101,27 +1089,19 @@ class _ProfileTabState extends State<_ProfileTab> {
       child: Column(
         children: [
           _buildSettingItem(Icons.chat_bubble, '消息', () {
-            Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const ChatListPage()));
+            context.push('/chat');
           }),
           const Divider(height: 1),
           _buildSettingItem(Icons.notifications, '通知', () {
-            Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const NotificationPage()));
+            context.push('/notification');
           }),
           const Divider(height: 1),
           _buildSettingItem(Icons.emoji_events, '成就', () {
-            Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const AchievementPage()));
+            context.push('/achievement');
           }),
           const Divider(height: 1),
           _buildSettingItem(Icons.settings, '设置', () {
-            Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const SettingsPage()));
+            context.push('/settings');
           }),
           const Divider(height: 1),
           _buildSettingItem(Icons.help_outline, '帮助与反馈', () {
@@ -1224,7 +1204,7 @@ class _ProfileTabState extends State<_ProfileTab> {
               } catch (e) {
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('提交失败: $e'), backgroundColor: Colors.red),
+                    const SnackBar(content: Text('提交反馈失败，请重试'), backgroundColor: Colors.red),
                   );
                 }
               }

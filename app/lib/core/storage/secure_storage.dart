@@ -52,14 +52,13 @@ class SecureStorage {
   }
 
   /// 保存用户 ID
-  Future<void> saveUserId(int userId) async {
-    await _storage.write(key: _userIdKey, value: userId.toString());
+  Future<void> saveUserId(String userId) async {
+    await _storage.write(key: _userIdKey, value: userId);
   }
 
   /// 获取用户 ID
-  Future<int?> getUserId() async {
-    final value = await _storage.read(key: _userIdKey);
-    return value != null ? int.tryParse(value) : null;
+  Future<String?> getUserId() async {
+    return _storage.read(key: _userIdKey);
   }
 
   /// 保存用户手机号

@@ -31,11 +31,27 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     try {
       final isLoggedIn = await _authRepository.isLoggedIn();
       if (isLoggedIn) {
-        final user = await _authRepository.getCurrentUser();
-        if (user != null) {
-          emit(AuthAuthenticated(user));
-        } else {
-          emit(const AuthUnauthenticated());
+        // 获取完整用户资料（而非仅本地缓存的 id/phone/nickname）
+        final result = await _authRepository.getProfile();
+        bool handled = false;
+        result.fold(
+          (failure) {
+            // 标记需要回退到本地缓存
+            handled = false;
+          },
+          (user) {
+            emit(AuthAuthenticated(user));
+            handled = true;
+          },
+        );
+        if (!handled) {
+          // 获取资料失败，尝试用本地缓存
+          final user = await _authRepository.getCurrentUser();
+          if (user != null) {
+            emit(AuthAuthenticated(user));
+          } else {
+            emit(const AuthUnauthenticated());
+          }
         }
       } else {
         emit(const AuthUnauthenticated());

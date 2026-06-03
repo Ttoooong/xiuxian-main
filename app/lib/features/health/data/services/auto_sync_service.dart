@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/widgets.dart';
 
+import '../../../achievement/data/services/achievement_api_service.dart';
 import 'health_api_service.dart';
 import 'health_device_service.dart';
 
@@ -11,6 +12,7 @@ import 'health_device_service.dart';
 class AutoSyncService with WidgetsBindingObserver {
   final HealthDeviceService _deviceService;
   final HealthApiService _apiService;
+  final AchievementApiService _achievementApiService;
 
   /// 上次成功同步的日期（yyyy-MM-dd），用于避免同一天重复同步
   String? _lastSyncDate;
@@ -27,8 +29,10 @@ class AutoSyncService with WidgetsBindingObserver {
   AutoSyncService({
     required HealthDeviceService deviceService,
     required HealthApiService apiService,
+    required AchievementApiService achievementApiService,
   })  : _deviceService = deviceService,
-        _apiService = apiService;
+        _apiService = apiService,
+        _achievementApiService = achievementApiService;
 
   /// 初始化：注册生命周期监听
   void init() {
@@ -91,9 +95,16 @@ class AutoSyncService with WidgetsBindingObserver {
       final result = await _apiService.syncHealthData(
         steps: deviceData.steps,
         calories: deviceData.calories,
-        runningDistance: (deviceData.runningDistanceKm * 1000).round(),
+        runningDistance: deviceData.runningDistanceKm,
         exerciseDuration: deviceData.exerciseMinutes,
+        sleepHours: deviceData.sleepHours > 0 ? deviceData.sleepHours : null,
       );
+
+      // 同步成就进度
+      _achievementApiService.syncProgress(
+        steps: deviceData.steps,
+        exerciseDuration: deviceData.exerciseMinutes,
+      ).catchError((_) {});
 
       _lastSyncDate = today;
       _resultController.add(AutoSyncResult.success(

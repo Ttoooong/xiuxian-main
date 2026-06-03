@@ -140,10 +140,11 @@ class HeavenTrialBloc extends Bloc<HeavenTrialEvent, HeavenTrialState> {
         copperCost: event.copperCost,
       );
 
-      emit(const TrialCompleted(
-        status: 'failed',
-        rewards: null,
-      ));
+      final data = result['data'];
+      final status = data?['status'] as String? ?? 'skipped';
+      final rewards = data?['rewards'] as Map<String, dynamic>?;
+      emit(TrialCompleted(status: status, rewards: rewards));
+      add(const LoadTrials());
     } catch (e) {
       emit(TrialError('跳过失败: $e'));
     }

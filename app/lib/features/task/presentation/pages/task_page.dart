@@ -111,7 +111,7 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
               margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: accentColor.withOpacity(0.1),
+                color: accentColor.withValues(alpha:0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -163,7 +163,7 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: (task.isCompleted ? Colors.green : accentColor).withOpacity(0.15),
+                    color: (task.isCompleted ? Colors.green : accentColor).withValues(alpha:0.15),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
@@ -184,7 +184,7 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                             decoration: BoxDecoration(
-                              color: difficultyColor.withOpacity(0.1),
+                              color: difficultyColor.withValues(alpha:0.1),
                               borderRadius: BorderRadius.circular(3),
                             ),
                             child: Text(
@@ -292,7 +292,7 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
               margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.purple.withOpacity(0.1),
+                color: Colors.purple.withValues(alpha:0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -331,7 +331,7 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
               width: 52,
               height: 52,
               decoration: BoxDecoration(
-                color: (ach.isUnlocked ? Colors.purple : Colors.grey).withOpacity(0.15),
+                color: (ach.isUnlocked ? Colors.purple : Colors.grey).withValues(alpha:0.15),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(

@@ -88,14 +88,14 @@ export class SkillRepository {
     return result?.level || 0;
   }
 
-  // 计算用户某类型真气加成
+  // 计算用户某类型真气加成（精确匹配，不含 'all' 类型）
   getQiBonus(userId: string, effectType: string): number {
     const stmt = db.prepare(`
       SELECT SUM(us.level * s.effect_value) as total_bonus
       FROM user_skills us
       JOIN skills s ON us.skill_id = s.id
-      WHERE us.user_id = ? AND s.type = 'qi_bonus' 
-        AND (s.effect_type = ? OR s.effect_type = 'all')
+      WHERE us.user_id = ? AND s.type = 'qi_bonus'
+        AND s.effect_type = ?
     `);
     const result = stmt.get(userId, effectType) as { total_bonus: number | null };
     return result.total_bonus || 0;
@@ -131,7 +131,7 @@ export class SkillRepository {
       WHERE us.user_id = ? AND s.effect_type = ?
     `);
     const result = stmt.get(userId, skillType) as { total_bonus: number | null };
-    return (result.total_bonus || 0) / 100;
+    return result.total_bonus || 0;
   }
 }
 

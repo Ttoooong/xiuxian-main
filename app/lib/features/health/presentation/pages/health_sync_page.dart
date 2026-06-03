@@ -68,7 +68,7 @@ class HealthSyncPage extends StatelessWidget {
               // 同步成功提示
               if (state is HealthSyncSuccess) ...[
                 Card(
-                  color: AppTheme.successColor.withOpacity(0.1),
+                  color: AppTheme.successColor.withValues(alpha:0.1),
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Row(
@@ -103,7 +103,7 @@ class HealthSyncPage extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.orange.withOpacity(0.1),
+                    color: Colors.orange.withValues(alpha:0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(
@@ -204,7 +204,7 @@ class HealthSyncPage extends StatelessWidget {
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: AppTheme.stepsColor.withOpacity(0.1),
+                    backgroundColor: AppTheme.stepsColor.withValues(alpha:0.1),
                     child: const Icon(Icons.directions_walk,
                         color: AppTheme.stepsColor),
                   ),

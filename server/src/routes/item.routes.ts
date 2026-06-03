@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { itemController } from '../controllers/item.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { requireAdmin } from '../middleware/rbac.middleware';
+import { validate, feedPetSchema, buyPetSchema, obtainPetSchema, herbQuantitySchema, adminAddItemSchema } from '../validators';
 
 const router = Router();
 
@@ -23,7 +24,7 @@ router.post('/artifacts/:artifactId/toggle', authMiddleware, itemController.togg
 router.get('/artifacts/bonus', authMiddleware, itemController.getArtifactBonus.bind(itemController));
 
 // 管理员：添加法宝给用户
-router.post('/artifacts/:artifactId/add', authMiddleware, requireAdmin, itemController.addArtifact.bind(itemController));
+router.post('/artifacts/:artifactId/add', authMiddleware, requireAdmin, validate(adminAddItemSchema), itemController.addArtifact.bind(itemController));
 
 // ==================== 灵宠 API ====================
 
@@ -33,11 +34,11 @@ router.get('/pets', authMiddleware, itemController.getAllPets.bind(itemControlle
 // 获取用户灵宠
 router.get('/pets/mine', authMiddleware, itemController.getUserPets.bind(itemController));
 
-// 获得灵宠
-router.post('/pets/:petId/obtain', authMiddleware, itemController.obtainPet.bind(itemController));
+// 获得灵宠（管理员接口）
+router.post('/pets/:petId/obtain', authMiddleware, requireAdmin, validate(obtainPetSchema), itemController.obtainPet.bind(itemController));
 
 // 喂养灵宠
-router.post('/pets/:petId/feed', authMiddleware, itemController.feedPet.bind(itemController));
+router.post('/pets/:petId/feed', authMiddleware, validate(feedPetSchema), itemController.feedPet.bind(itemController));
 
 // 获取灵宠加成
 router.get('/pets/bonus', authMiddleware, itemController.getPetBonus.bind(itemController));
@@ -51,7 +52,7 @@ router.get('/herbs', authMiddleware, itemController.getAllHerbs.bind(itemControl
 router.get('/herbs/mine', authMiddleware, itemController.getUserHerbs.bind(itemController));
 
 // 管理员：添加药材给用户
-router.post('/herbs/:herbId/add', authMiddleware, requireAdmin, itemController.addHerb.bind(itemController));
+router.post('/herbs/:herbId/add', authMiddleware, requireAdmin, validate(adminAddItemSchema), itemController.addHerb.bind(itemController));
 
 // ==================== 货币相关 ====================
 
@@ -65,13 +66,13 @@ router.get('/stones', authMiddleware, itemController.getStones.bind(itemControll
 router.post('/artifacts/:artifactId/buy', authMiddleware, itemController.buyArtifact.bind(itemController));
 
 // 购买灵宠
-router.post('/pets/:petId/buy', authMiddleware, itemController.buyPet.bind(itemController));
+router.post('/pets/:petId/buy', authMiddleware, validate(buyPetSchema), itemController.buyPet.bind(itemController));
 
 // 购买药材
-router.post('/herbs/:herbId/buy', authMiddleware, itemController.buyHerb.bind(itemController));
+router.post('/herbs/:herbId/buy', authMiddleware, validate(herbQuantitySchema), itemController.buyHerb.bind(itemController));
 
 // 使用药材
-router.post('/herbs/:herbId/use', authMiddleware, itemController.useHerb.bind(itemController));
+router.post('/herbs/:herbId/use', authMiddleware, validate(herbQuantitySchema), itemController.useHerb.bind(itemController));
 
 // 每日签到领取铜钱
 router.post('/checkin', authMiddleware, itemController.checkin.bind(itemController));

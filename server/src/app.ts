@@ -12,6 +12,7 @@ import { errorHandler, performanceMonitor } from './middleware/performance.middl
 import { initDatabaseAsync, initBaseData, saveDatabase } from './models/database';
 import { tokenBlacklistRepository } from './models/token-blacklist.repository';
 import { notificationRepository } from './models/notification.repository';
+import { rbacRepository } from './models/rbac.repository';
 import { leaderboardService } from './services/leaderboard.service';
 import { apiRateLimiter } from './middleware/rate-limiter';
 import { logger } from './utils/logger';
@@ -24,10 +25,24 @@ export async function createApp(): Promise<Express> {
   // 初始化数据库
   await initDatabaseAsync();
   initBaseData();
+  rbacRepository.initDefaultRoles();
 
   // 中间件
   app.use(helmet({
-    contentSecurityPolicy: false
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:'],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+      },
+    },
   }));
   app.use(cors({
     origin: config.nodeEnv === 'production'
@@ -36,7 +51,10 @@ export async function createApp(): Promise<Express> {
     credentials: true,
   }));
   app.use(compression());
-  app.use(morgan('combined'));
+  // 自定义 morgan 格式，过滤 WebSocket URL 中的 token 参数
+  app.use(morgan('combined', {
+    skip: (req) => req.url.startsWith('/ws'),
+  }));
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: true, limit: '1mb' }));
   app.use(cookieParser());
@@ -124,23 +142,6 @@ export async function createApp(): Promise<Express> {
       logger.error('Breakthrough task expiration failed', { error });
     }
   });
-
-  // 优雅关闭处理
-  const gracefulShutdown = async (signal: string) => {
-    logger.info(`${signal} received, shutting down gracefully...`);
-    try {
-      leaderboardService.destroy();
-      saveDatabase();
-      logger.info('Database saved, shutdown complete');
-      process.exit(0);
-    } catch (error) {
-      logger.error('Error during shutdown', { error });
-      process.exit(1);
-    }
-  };
-
-  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 
   return app;
 }

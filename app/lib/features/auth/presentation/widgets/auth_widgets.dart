@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 
 /// 输入框组件
@@ -203,20 +204,32 @@ class SmsCodeButton extends StatefulWidget {
 
 class SmsCodeButtonState extends State<SmsCodeButton> {
   int _countdown = 0;
+  Timer? _timer;
 
   void startCountdown() {
+    _timer?.cancel();
     setState(() {
       _countdown = widget.countdown;
     });
 
-    Future.doWhile(() async {
-      await Future.delayed(const Duration(seconds: 1));
-      if (!mounted) return false;
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       setState(() {
         _countdown--;
       });
-      return _countdown > 0;
+      if (_countdown <= 0) {
+        timer.cancel();
+      }
     });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
   }
 
   @override

@@ -191,9 +191,8 @@ class FriendBloc extends Bloc<FriendEvent, FriendState> {
     BlockUser event,
     Emitter<FriendState> emit,
   ) async {
-    // 拉黑功能需要后端支持，目前先删除好友
     try {
-      final result = await _friendApiService.deleteFriend(event.userId);
+      final result = await _friendApiService.blockUser(event.userId);
       if (result['code'] == 0) {
         emit(const FriendActionSuccess(message: '已拉黑用户'));
         // 重新加载好友列表

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/storage/secure_storage.dart';
@@ -10,7 +11,6 @@ import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
 import '../widgets/auth_widgets.dart';
-import 'register_page.dart';
 
 /// 登录页面
 class LoginPage extends StatefulWidget {
@@ -74,9 +74,7 @@ class _LoginPageState extends State<LoginPage> {
   }
 
   void _navigateToRegister() {
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const RegisterPage()),
-    );
+    context.push('/register');
   }
 
   @override
@@ -135,7 +133,7 @@ class _LoginPageState extends State<LoginPage> {
           width: 80,
           height: 80,
           decoration: BoxDecoration(
-            color: Theme.of(context).primaryColor.withOpacity(0.1),
+            color: Theme.of(context).primaryColor.withValues(alpha:0.1),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Icon(

@@ -219,7 +219,7 @@ class _RankPageState extends State<RankPage> with SingleTickerProviderStateMixin
               trailing: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: AppTheme.realmColor.withOpacity(0.1),
+                  color: AppTheme.realmColor.withValues(alpha:0.1),
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Text(

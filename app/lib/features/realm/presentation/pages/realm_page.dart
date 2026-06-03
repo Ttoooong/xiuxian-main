@@ -185,7 +185,7 @@ class _RealmPageState extends State<RealmPage>
                   end: Alignment.bottomRight,
                   colors: [
                     AppTheme.realmColor,
-                    AppTheme.realmColor.withOpacity(0.7),
+                    AppTheme.realmColor.withValues(alpha:0.7),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(20),
@@ -250,7 +250,7 @@ class _RealmPageState extends State<RealmPage>
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [color, color.withOpacity(0.7)],
+                  colors: [color, color.withValues(alpha:0.7)],
                 ),
                 borderRadius: BorderRadius.circular(20),
               ),
@@ -568,10 +568,10 @@ class _RealmPageState extends State<RealmPage>
           height: 48,
           decoration: BoxDecoration(
             color: isCurrent
-                ? Colors.green.withOpacity(0.1)
+                ? Colors.green.withValues(alpha:0.1)
                 : isNext
-                    ? AppTheme.trueQiColor.withOpacity(0.1)
-                    : AppTheme.realmColor.withOpacity(0.1),
+                    ? AppTheme.trueQiColor.withValues(alpha:0.1)
+                    : AppTheme.realmColor.withValues(alpha:0.1),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Center(
@@ -693,14 +693,14 @@ class _RealmPageState extends State<RealmPage>
                               end: Alignment.bottomRight,
                               colors: [
                                 AppTheme.realmColor,
-                                AppTheme.realmColor.withOpacity(0.7),
+                                AppTheme.realmColor.withValues(alpha:0.7),
                               ],
                             ),
                             borderRadius: BorderRadius.circular(30),
                             boxShadow: [
                               BoxShadow(
                                 color: AppTheme.realmColor
-                                    .withOpacity(0.3),
+                                    .withValues(alpha:0.3),
                                 blurRadius: 20,
                                 offset: const Offset(0, 10),
                               ),
@@ -722,7 +722,7 @@ class _RealmPageState extends State<RealmPage>
                               horizontal: 16, vertical: 8),
                           decoration: BoxDecoration(
                             color:
-                                AppTheme.realmColor.withOpacity(0.1),
+                                AppTheme.realmColor.withValues(alpha:0.1),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(

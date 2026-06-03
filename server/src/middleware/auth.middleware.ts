@@ -1,5 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { authService } from '../services/auth.service';
+import { tokenBlacklistRepository } from '../models/token-blacklist.repository';
+import { AppError } from '../utils/errors';
 
 // 扩展 Request 类型
 declare global {
@@ -7,6 +9,7 @@ declare global {
     interface Request {
       userId?: string;
       tokenJti?: string;
+      tokenExp?: number;
     }
   }
 }
@@ -27,7 +30,11 @@ export function setSessionCookie(res: Response, token: string): void {
 
 // 清除会话 Cookie
 export function clearSessionCookie(res: Response): void {
-  res.clearCookie(SESSION_COOKIE_NAME);
+  res.clearCookie(SESSION_COOKIE_NAME, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+  });
 }
 
 // 从 Cookie 获取 token
@@ -70,8 +77,35 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
       return;
     }
 
+    // 检查密码变更后旧 token 是否失效（基于 token 签发时间）
+    const revokedAt = tokenBlacklistRepository.getUserRevokedAt(decoded.userId);
+    if (revokedAt && decoded.exp) {
+      // token 的 iat 在 jwt.sign 时自动生成，从 exp 推算 iat
+      // 或者直接检查：如果 token 过期时间早于撤销时间+最短有效期，说明是旧 token
+      // 简化方案：检查 token 签发时间（exp - 默认有效期 vs revokedAt）
+      // 最可靠方案：使用 jwt.decode 获取 iat
+      const jwt = require('jsonwebtoken');
+      try {
+        const payload = jwt.decode(token) as { iat?: number } | null;
+        if (payload?.iat) {
+          const tokenIssuedAt = new Date(payload.iat * 1000).toISOString();
+          if (tokenIssuedAt < revokedAt) {
+            res.status(401).json({
+              code: 401,
+              message: '密码已变更，请重新登录',
+              timestamp: Date.now(),
+            });
+            return;
+          }
+        }
+      } catch {
+        // decode 失败，继续走正常流程
+      }
+    }
+
     req.userId = decoded.userId;
     req.tokenJti = decoded.jti;
+    req.tokenExp = decoded.exp;
     next();
   } catch (error) {
     res.status(401).json({
@@ -101,9 +135,25 @@ export function optionalAuthMiddleware(req: Request, res: Response, next: NextFu
 
       // 检查 token 是否在黑名单中
       if (decoded.jti && authService.isTokenBlacklisted(decoded.jti)) {
-        // 黑名单中的 token 视为未登录
         req.userId = undefined;
       } else {
+        // 检查密码变更后旧 token 是否失效
+        const revokedAt = tokenBlacklistRepository.getUserRevokedAt(decoded.userId);
+        if (revokedAt && decoded.exp) {
+          const jwt = require('jsonwebtoken');
+          try {
+            const payload = jwt.decode(token) as { iat?: number } | null;
+            if (payload?.iat) {
+              const tokenIssuedAt = new Date(payload.iat * 1000).toISOString();
+              if (tokenIssuedAt < revokedAt) {
+                req.userId = undefined;
+                return next();
+              }
+            }
+          } catch {
+            // decode 失败，继续
+          }
+        }
         req.userId = decoded.userId;
         req.tokenJti = decoded.jti;
       }
@@ -113,32 +163,6 @@ export function optionalAuthMiddleware(req: Request, res: Response, next: NextFu
   }
 
   next();
-}
-
-// 错误处理中间件
-export function errorHandler(err: Error, req: Request, res: Response, next: NextFunction): void {
-  console.error('Error:', err);
-
-  const isBusinessError = err.message.includes('不存在') || 
-                          err.message.includes('已存在') ||
-                          err.message.includes('错误') ||
-                          err.message.includes('不足') ||
-                          err.message.includes('无效');
-
-  if (isBusinessError) {
-    res.status(400).json({
-      code: 400,
-      message: err.message,
-      timestamp: Date.now(),
-    });
-    return;
-  }
-
-  res.status(500).json({
-    code: 500,
-    message: '服务器内部错误',
-    timestamp: Date.now(),
-  });
 }
 
 // 404 处理

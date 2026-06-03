@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../auth/presentation/bloc/auth_bloc.dart';
@@ -38,7 +39,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       final homeData = await _aggregateHomeData();
       emit(homeData);
     } catch (e) {
-      emit(HomeError(e.toString()));
+      emit(const HomeError('加载首页数据失败，请下拉刷新'));
     }
   }
 
@@ -58,7 +59,7 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
       if (currentState is HomeLoaded) {
         emit(currentState);
       } else {
-        emit(HomeError(e.toString()));
+        emit(const HomeError('加载首页数据失败，请下拉刷新'));
       }
     }
   }
@@ -77,10 +78,10 @@ class HomeBloc extends Bloc<HomeEvent, HomeState> {
     BreakthroughStatus? breakthroughStatus;
     final notificationFuture = _notificationApiService.getUnreadCount()
         .then((count) => notificationCount = count)
-        .catchError((_) {});
+        .catchError((e) { debugPrint('加载通知数失败: $e'); });
     final breakthroughFuture = _realmApiService.getBreakthroughStatus()
         .then((status) => breakthroughStatus = status)
-        .catchError((_) {});
+        .catchError((e) { debugPrint('加载突破状态失败: $e'); });
     await Future.wait([notificationFuture, breakthroughFuture]);
 
     return HomeLoaded(

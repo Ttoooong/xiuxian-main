@@ -77,12 +77,14 @@ export class SectRepository {
   // 搜索宗门
   search(keyword: string, limit: number = 20): Sect[] {
     const stmt = db.prepare(`
-      SELECT * FROM sects 
-      WHERE name LIKE ? OR description LIKE ?
+      SELECT * FROM sects
+      WHERE name LIKE ? ESCAPE '\\' OR description LIKE ? ESCAPE '\\'
       ORDER BY level DESC, member_count DESC
       LIMIT ?
     `);
-    const pattern = `%${keyword}%`;
+    // 转义 LIKE 通配符防止注入
+    const escaped = keyword.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+    const pattern = `%${escaped}%`;
     return stmt.all(pattern, pattern, limit) as Sect[];
   }
 
@@ -110,6 +112,10 @@ export class SectRepository {
     if (data.member_count !== undefined) {
       fields.push('member_count = ?');
       values.push(data.member_count);
+    }
+    if (data.max_members !== undefined) {
+      fields.push('max_members = ?');
+      values.push(data.max_members);
     }
 
     if (fields.length === 0) return this.findById(id);
@@ -172,25 +178,33 @@ export class SectRepository {
   joinSect(sectId: string, userId: string): SectMember {
     const sect = this.findById(sectId);
     if (!sect) throw new Error('宗门不存在');
-    if (sect.member_count >= sect.max_members) throw new Error('宗门人数已满');
 
-    const id = uuidv4();
-    const now = new Date().toISOString();
+    const { withTransactionSync } = require('./database');
 
-    const stmt = db.prepare(`
-      INSERT INTO sect_members (id, sect_id, user_id, role, joined_at)
-      VALUES (?, ?, ?, 'member', ?)
-    `);
-    stmt.run(id, sectId, userId, now);
+    return withTransactionSync(() => {
+      // 原子更新成员数（防止并发超员）
+      const updateResult = db.prepare(
+        'UPDATE sects SET member_count = member_count + 1 WHERE id = ? AND member_count < max_members'
+      ).run(sectId);
 
-    // 更新宗门成员数
-    this.update(sectId, { member_count: sect.member_count + 1 });
+      if (updateResult.changes === 0) {
+        throw new Error('宗门人数已满');
+      }
 
-    return { id, sect_id: sectId, user_id: userId, role: 'member', joined_at: now };
+      const id = uuidv4();
+      const now = new Date().toISOString();
+
+      db.prepare(`
+        INSERT INTO sect_members (id, sect_id, user_id, role, joined_at)
+        VALUES (?, ?, ?, 'member', ?)
+      `).run(id, sectId, userId, now);
+
+      return { id, sect_id: sectId, user_id: userId, role: 'member', joined_at: now };
+    });
   }
 
-  // 退出宗门
-  leaveSect(sectId: string, userId: string): boolean {
+  // 退出宗门（事务内版本，供外部事务调用）
+  leaveSectInternal(sectId: string, userId: string): boolean {
     const memberStmt = db.prepare(`
       SELECT * FROM sect_members WHERE sect_id = ? AND user_id = ?
     `);
@@ -198,17 +212,21 @@ export class SectRepository {
     if (!member) throw new Error('您不是该宗门成员');
     if (member.role === 'leader') throw new Error('掌门不能退出宗门，请先转让掌门之位');
 
-    const stmt = db.prepare('DELETE FROM sect_members WHERE sect_id = ? AND user_id = ?');
-    const result = stmt.run(sectId, userId);
+    const result = db.prepare('DELETE FROM sect_members WHERE sect_id = ? AND user_id = ?')
+      .run(sectId, userId);
 
     if (result.changes > 0) {
-      const sect = this.findById(sectId);
-      if (sect && sect.member_count > 0) {
-        this.update(sectId, { member_count: sect.member_count - 1 });
-      }
+      db.prepare('UPDATE sects SET member_count = MAX(0, member_count - 1) WHERE id = ?')
+        .run(sectId);
       return true;
     }
     return false;
+  }
+
+  // 退出宗门（独立事务版本）
+  leaveSect(sectId: string, userId: string): boolean {
+    const { withTransactionSync } = require('./database');
+    return withTransactionSync(() => this.leaveSectInternal(sectId, userId));
   }
 
   // 更新成员角色
@@ -220,24 +238,27 @@ export class SectRepository {
     return result.changes > 0;
   }
 
-  // 转让掌门
-  transferLeadership(sectId: string, fromUserId: string, toUserId: string): boolean {
-    const sect = this.findById(sectId);
-    if (!sect || sect.leader_id !== fromUserId) throw new Error('无权转让');
-
-    // 检查新掌门是否是宗门成员
-    const memberStmt = db.prepare(`
-      SELECT * FROM sect_members WHERE sect_id = ? AND user_id = ?
-    `);
-    const newLeader = memberStmt.get(sectId, toUserId) as SectMember | undefined;
-    if (!newLeader) throw new Error('目标用户不是宗门成员');
-
-    // 更新成员角色
+  // 转让掌门（非事务版本，供外部事务调用）
+  transferLeadershipInternal(sectId: string, fromUserId: string, toUserId: string): boolean {
+    if (fromUserId === toUserId) return true;
     db.prepare(`UPDATE sect_members SET role = 'member' WHERE sect_id = ? AND user_id = ?`).run(sectId, fromUserId);
     db.prepare(`UPDATE sect_members SET role = 'leader' WHERE sect_id = ? AND user_id = ?`).run(sectId, toUserId);
     db.prepare(`UPDATE sects SET leader_id = ? WHERE id = ?`).run(toUserId, sectId);
-
     return true;
+  }
+
+  // 转让掌门（独立事务版本）
+  transferLeadership(sectId: string, fromUserId: string, toUserId: string): boolean {
+    if (fromUserId === toUserId) return true;
+    const sect = this.findById(sectId);
+    if (!sect || sect.leader_id !== fromUserId) throw new Error('无权转让');
+
+    const memberStmt = db.prepare(`SELECT * FROM sect_members WHERE sect_id = ? AND user_id = ?`);
+    const newLeader = memberStmt.get(sectId, toUserId) as SectMember | undefined;
+    if (!newLeader) throw new Error('目标用户不是宗门成员');
+
+    const { withTransactionSync } = require('./database');
+    return withTransactionSync(() => this.transferLeadershipInternal(sectId, fromUserId, toUserId));
   }
 
   // 更新宗门总真气

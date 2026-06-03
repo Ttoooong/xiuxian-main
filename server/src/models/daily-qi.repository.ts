@@ -33,6 +33,12 @@ export class DailyQiRepository {
     const now = new Date().toISOString();
 
     if (existing) {
+      // qi_earned/qi_bonus 取历史最大值，避免数据纠正时排行榜失真
+      // 设置上限防止异常数据永久膨胀（100万真气/天为合理上限）
+      const MAX_DAILY_QI = 1000000;
+      const maxQiEarned = Math.min(Math.max(existing.qi_earned, qiEarned), MAX_DAILY_QI);
+      const maxQiBonus = Math.min(Math.max(existing.qi_bonus, qiBonus), MAX_DAILY_QI);
+
       if (tx) {
         tx.run(`
           UPDATE daily_qi_records
@@ -40,14 +46,14 @@ export class DailyQiRepository {
               calories = ?, sleep_hours = ?, qi_earned = ?, qi_bonus = ?, updated_at = ?
           WHERE id = ?
         `, [
-          data.steps || existing.steps,
-          data.running_distance || existing.running_distance,
-          data.cycling_distance || existing.cycling_distance,
-          data.exercise_duration || existing.exercise_duration,
-          data.calories || existing.calories,
-          data.sleep_hours || existing.sleep_hours,
-          qiEarned,
-          qiBonus,
+          Math.max(data.steps ?? 0, existing.steps ?? 0),
+          Math.max(data.running_distance ?? 0, existing.running_distance ?? 0),
+          Math.max(data.cycling_distance ?? 0, existing.cycling_distance ?? 0),
+          Math.max(data.exercise_duration ?? 0, existing.exercise_duration ?? 0),
+          Math.max(data.calories ?? 0, existing.calories ?? 0),
+          Math.max(data.sleep_hours ?? 0, existing.sleep_hours ?? 0),
+          maxQiEarned,
+          maxQiBonus,
           now,
           existing.id
         ]);
@@ -60,14 +66,14 @@ export class DailyQiRepository {
         `);
 
         stmt.run(
-          data.steps || existing.steps,
-          data.running_distance || existing.running_distance,
-          data.cycling_distance || existing.cycling_distance,
-          data.exercise_duration || existing.exercise_duration,
-          data.calories || existing.calories,
-          data.sleep_hours || existing.sleep_hours,
-          qiEarned,
-          qiBonus,
+          Math.max(data.steps ?? 0, existing.steps ?? 0),
+          Math.max(data.running_distance ?? 0, existing.running_distance ?? 0),
+          Math.max(data.cycling_distance ?? 0, existing.cycling_distance ?? 0),
+          Math.max(data.exercise_duration ?? 0, existing.exercise_duration ?? 0),
+          Math.max(data.calories ?? 0, existing.calories ?? 0),
+          Math.max(data.sleep_hours ?? 0, existing.sleep_hours ?? 0),
+          maxQiEarned,
+          maxQiBonus,
           now,
           existing.id
         );
@@ -200,8 +206,9 @@ export class DailyQiRepository {
   // 获取月道榜
   getMonthlyLeaderboard(year: number, month: number, limit: number = 100): { user_id: string; total_qi: number; username: string; nickname: string; realm_level: number; realm_name: string }[] {
     const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-    const endDate = `${year}-${String(month).padStart(2, '0')}-31`;
-    
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const endDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+
     return this.getWeeklyLeaderboard(startDate, endDate, limit);
   }
 
@@ -211,29 +218,33 @@ export class DailyQiRepository {
     totalRunning: number;
     totalCycling: number;
     totalExercise: number;
+    totalCalories: number;
     totalQi: number;
     avgQi: number;
     activeDays: number;
   } {
     const stmt = db.prepare(`
-      SELECT 
+      SELECT
         SUM(steps) as total_steps,
         SUM(running_distance) as total_running,
         SUM(cycling_distance) as total_cycling,
         SUM(exercise_duration) as total_exercise,
+        SUM(calories) as total_calories,
         SUM(qi_earned) as total_qi,
         COUNT(*) as active_days
-      FROM daily_qi_records 
-      WHERE user_id = ? AND record_date >= date('now', ?)
+      FROM daily_qi_records
+      WHERE user_id = ? AND record_date >= ?
     `);
-    
-    const result = stmt.get(userId, `-${days} days`) as any;
-    
+
+    const startDate = new Date(Date.now() - days * 86400000).toISOString().split('T')[0];
+    const result = stmt.get(userId, startDate) as any;
+
     return {
       totalSteps: result.total_steps || 0,
       totalRunning: result.total_running || 0,
       totalCycling: result.total_cycling || 0,
       totalExercise: result.total_exercise || 0,
+      totalCalories: result.total_calories || 0,
       totalQi: result.total_qi || 0,
       avgQi: result.active_days > 0 ? Math.round((result.total_qi || 0) / result.active_days) : 0,
       activeDays: result.active_days || 0,

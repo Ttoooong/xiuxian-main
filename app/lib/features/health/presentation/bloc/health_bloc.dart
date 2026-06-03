@@ -52,11 +52,11 @@ class HealthBloc extends Bloc<HealthEvent, HealthState> {
         return;
       }
 
-      // 同步到后端
+      // 同步到后端（runningDistance 以 km 为单位）
       final result = await _healthApiService.syncHealthData(
         steps: deviceData.steps,
         calories: deviceData.calories,
-        runningDistance: (deviceData.runningDistanceKm * 1000).round(),
+        runningDistance: deviceData.runningDistanceKm,
         exerciseDuration: deviceData.exerciseMinutes,
       );
 

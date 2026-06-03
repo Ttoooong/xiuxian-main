@@ -12,9 +12,10 @@ class HealthApiService {
   Future<HealthSyncResponse> syncHealthData({
     required int steps,
     int? calories,
-    int? runningDistance,
-    int? cyclingDistance,
+    double? runningDistance,
+    double? cyclingDistance,
     int? exerciseDuration,
+    double? sleepHours,
     String? date,
   }) async {
     final response = await _apiClient.post(
@@ -25,6 +26,7 @@ class HealthApiService {
         if (runningDistance != null) 'running_distance': runningDistance,
         if (cyclingDistance != null) 'cycling_distance': cyclingDistance,
         if (exerciseDuration != null) 'exercise_duration': exerciseDuration,
+        if (sleepHours != null) 'sleep_hours': sleepHours,
         if (date != null) 'date': date,
       },
     );
@@ -66,10 +68,10 @@ class HealthSyncResponse {
 
   factory HealthSyncResponse.fromJson(Map<String, dynamic> json) {
     return HealthSyncResponse(
-      trueQiEarned: json['true_qi_earned'] as int,
-      dailyTrueQi: json['daily_true_qi'] as int,
-      multiplier: (json['multiplier'] as num).toDouble(),
-      healthRecord: HealthRecord.fromJson(json['health_record']),
+      trueQiEarned: (json['true_qi_earned'] as num?)?.toInt() ?? 0,
+      dailyTrueQi: (json['daily_true_qi'] as num?)?.toInt() ?? 0,
+      multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
+      healthRecord: HealthRecord.fromJson(json['health_record'] as Map<String, dynamic>? ?? {}),
     );
   }
 }
@@ -92,11 +94,11 @@ class HealthRecord {
 
   factory HealthRecord.fromJson(Map<String, dynamic> json) {
     return HealthRecord(
-      steps: json['steps'] as int,
-      calories: json['calories'] as int,
-      runningDistance: json['running_distance'] as int,
-      cyclingDistance: json['cycling_distance'] as int,
-      exerciseDuration: json['exercise_duration'] as int,
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
+      calories: (json['calories'] as num?)?.toInt() ?? 0,
+      runningDistance: (json['running_distance'] as num?)?.toInt() ?? 0,
+      cyclingDistance: (json['cycling_distance'] as num?)?.toInt() ?? 0,
+      exerciseDuration: (json['exercise_duration'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -125,16 +127,16 @@ class HealthStatsResponse {
 
   factory HealthStatsResponse.fromJson(Map<String, dynamic> json) {
     return HealthStatsResponse(
-      period: json['period'] as String,
-      totalSteps: json['total_steps'] as int,
-      totalCalories: json['total_calories'] as int,
-      totalDistance: json['total_distance'] as int,
-      totalActiveMinutes: json['total_active_minutes'] as int,
-      totalTrueQi: json['total_true_qi'] as int,
-      dailyAvg: (json['daily_avg'] as num).toDouble(),
-      chartData: (json['chart_data'] as List)
-          .map((e) => ChartDataPoint.fromJson(e))
-          .toList(),
+      period: json['period'] as String? ?? 'week',
+      totalSteps: (json['total_steps'] as num?)?.toInt() ?? 0,
+      totalCalories: (json['total_calories'] as num?)?.toInt() ?? 0,
+      totalDistance: (json['total_distance'] as num?)?.toInt() ?? 0,
+      totalActiveMinutes: (json['total_active_minutes'] as num?)?.toInt() ?? 0,
+      totalTrueQi: (json['total_true_qi'] as num?)?.toInt() ?? 0,
+      dailyAvg: (json['daily_avg'] as num?)?.toDouble() ?? 0.0,
+      chartData: (json['chart_data'] as List?)
+          ?.map((e) => ChartDataPoint.fromJson(e as Map<String, dynamic>))
+          .toList() ?? [],
     );
   }
 }
@@ -149,9 +151,9 @@ class ChartDataPoint {
 
   factory ChartDataPoint.fromJson(Map<String, dynamic> json) {
     return ChartDataPoint(
-      date: json['date'] as String,
-      steps: json['steps'] as int,
-      trueQi: json['true_qi'] as int,
+      date: json['date'] as String? ?? '',
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
+      trueQi: (json['true_qi'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -172,12 +174,12 @@ class HealthHistoryResponse {
 
   factory HealthHistoryResponse.fromJson(Map<String, dynamic> json) {
     return HealthHistoryResponse(
-      total: json['total'] as int,
-      page: json['page'] as int,
-      pageSize: json['page_size'] as int,
-      records: (json['records'] as List)
-          .map((e) => HealthRecordItem.fromJson(e))
-          .toList(),
+      total: (json['total'] as num?)?.toInt() ?? 0,
+      page: (json['page'] as num?)?.toInt() ?? 1,
+      pageSize: (json['page_size'] as num?)?.toInt() ?? 30,
+      records: (json['records'] as List?)
+          ?.map((e) => HealthRecordItem.fromJson(e as Map<String, dynamic>))
+          .toList() ?? [],
     );
   }
 }
@@ -204,13 +206,13 @@ class HealthRecordItem {
 
   factory HealthRecordItem.fromJson(Map<String, dynamic> json) {
     return HealthRecordItem(
-      date: json['date'] as String,
-      steps: json['steps'] as int,
-      calories: json['calories'] as int,
-      runningDistance: json['running_distance'] as int,
-      cyclingDistance: json['cycling_distance'] as int,
-      exerciseDuration: json['exercise_duration'] as int,
-      trueQiEarned: json['true_qi_earned'] as int,
+      date: json['date'] as String? ?? '',
+      steps: (json['steps'] as num?)?.toInt() ?? 0,
+      calories: (json['calories'] as num?)?.toInt() ?? 0,
+      runningDistance: (json['running_distance'] as num?)?.toInt() ?? 0,
+      cyclingDistance: (json['cycling_distance'] as num?)?.toInt() ?? 0,
+      exerciseDuration: (json['exercise_duration'] as num?)?.toInt() ?? 0,
+      trueQiEarned: (json['true_qi_earned'] as num?)?.toInt() ?? 0,
     );
   }
 }

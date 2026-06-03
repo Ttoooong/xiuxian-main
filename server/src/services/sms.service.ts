@@ -1,4 +1,5 @@
 import db from '../models/database';
+import { tokenBlacklistRepository } from '../models/token-blacklist.repository';
 
 // 验证码存储（生产环境应使用 Redis）
 const codeStore = new Map<string, { code: string; expiresAt: number; attempts: number }>();
@@ -8,6 +9,16 @@ const CODE_LENGTH = 6;
 const CODE_EXPIRE_MS = 5 * 60 * 1000; // 5分钟
 const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 60 * 1000; // 1分钟
+
+// 定期清理过期验证码（每5分钟）
+setInterval(() => {
+  const now = Date.now();
+  for (const [phone, entry] of codeStore) {
+    if (now > entry.expiresAt) {
+      codeStore.delete(phone);
+    }
+  }
+}, 5 * 60 * 1000);
 
 export class SmsService {
   /**
@@ -47,7 +58,9 @@ export class SmsService {
     // 生产环境示例（阿里云短信）：
     // await aliyunSms.send(phone, 'SMS_TEMPLATE_ID', { code });
 
-    console.log(`[SMS] 验证码已发送到 ${phone}: ${code}`);
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`[SMS] 验证码已发送到 ${phone}: ${code}`);
+    }
 
     return { success: true, message: '验证码已发送' };
   }
@@ -88,8 +101,11 @@ export class SmsService {
       return { success: false, message: '验证码错误次数过多，请重新获取' };
     }
 
-    // 验证码校验
-    if (stored.code !== code) {
+    // 验证码校验（常量时间比较，防止时序攻击）
+    const crypto = require('crypto');
+    const storedBuf = Buffer.from(stored.code);
+    const inputBuf = Buffer.from(code);
+    if (storedBuf.length !== inputBuf.length || !crypto.timingSafeEqual(storedBuf, inputBuf)) {
       stored.attempts++;
       return { success: false, message: '验证码错误' };
     }
@@ -106,6 +122,9 @@ export class SmsService {
     const passwordHash = await bcrypt.hash(newPassword, 10);
     db.run('UPDATE users SET password_hash = ? WHERE phone = ?', [passwordHash, phone]);
 
+    // 废除该用户所有已有 token
+    tokenBlacklistRepository.revokeUserTokens(user.id);
+
     // 清除验证码
     codeStore.delete(phone);
 
@@ -115,12 +134,13 @@ export class SmsService {
   }
 
   /**
-   * 生成数字验证码
+   * 生成数字验证码（密码学安全）
    */
   private static generateCode(): string {
+    const crypto = require('crypto');
     let code = '';
     for (let i = 0; i < CODE_LENGTH; i++) {
-      code += Math.floor(Math.random() * 10).toString();
+      code += crypto.randomInt(10).toString();
     }
     return code;
   }

@@ -27,7 +27,7 @@ class SectApiService {
       '/sect',
       queryParameters: {'page': page, 'page_size': pageSize},
     );
-    final data = response.data['data']['list'] as List;
+    final data = response.data['data']['sects'] as List;
     return data.map((e) => Sect.fromJson(e)).toList();
   }
 
@@ -45,7 +45,7 @@ class SectApiService {
   Future<Sect?> getMySect() async {
     final response = await _apiClient.get('/sect/my');
     if (response.data['data'] == null) return null;
-    return Sect.fromJson(response.data['data']);
+    return Sect.fromJson(response.data['data']['sect']);
   }
 
   /// 获取宗门排行榜
@@ -144,9 +144,9 @@ class Sect {
       level: json['level'] as int? ?? 1,
       memberCount: json['member_count'] as int? ?? 0,
       totalTrueQi: json['total_true_qi'] as int? ?? 0,
-      leaderId: json['leader_id'] as String,
+      leaderId: json['leader_id'] as String? ?? '',
       leaderName: json['leader_name'] as String? ?? '未知',
-      createdAt: DateTime.parse(json['created_at'] as String),
+      createdAt: json['created_at'] != null ? DateTime.parse(json['created_at'] as String) : DateTime.now(),
     );
   }
 }
@@ -180,9 +180,9 @@ class SectDetail extends Sect {
       level: json['level'] as int? ?? 1,
       memberCount: json['member_count'] as int? ?? 0,
       totalTrueQi: json['total_true_qi'] as int? ?? 0,
-      leaderId: json['leader_id'] as String,
+      leaderId: json['leader_id'] as String? ?? '',
       leaderName: json['leader_name'] as String? ?? '未知',
-      createdAt: DateTime.parse(json['created_at'] as String),
+      createdAt: json['created_at'] != null ? DateTime.parse(json['created_at'] as String) : DateTime.now(),
       members: (json['members'] as List?)
               ?.map((e) => SectMember.fromJson(e))
               .toList() ??

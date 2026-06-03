@@ -53,7 +53,13 @@ class _NotificationPageState extends State<NotificationPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('已标记 $count 条通知为已读')),
       );
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('标记已读失败，请重试')),
+        );
+      }
+    }
   }
 
   Future<void> _markRead(AppNotification notification) async {
@@ -65,7 +71,13 @@ class _NotificationPageState extends State<NotificationPage> {
         _unreadCount = _unreadCount > 0 ? _unreadCount - 1 : 0;
       });
       if (mounted) _loadNotifications();
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('标记已读失败，请重试')),
+        );
+      }
+    }
   }
 
   String _formatTime(String dateStr) {
@@ -138,7 +150,7 @@ class _NotificationPageState extends State<NotificationPage> {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: notif.color.withOpacity(notif.isRead ? 0.05 : 0.15),
+            color: notif.color.withValues(alpha:notif.isRead ? 0.05 : 0.15),
             shape: BoxShape.circle,
           ),
           child: Icon(notif.icon, color: notif.isRead ? Colors.grey : notif.color, size: 22),

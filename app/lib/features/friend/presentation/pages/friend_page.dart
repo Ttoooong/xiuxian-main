@@ -149,7 +149,7 @@ class _FriendViewState extends State<_FriendView>
           margin: const EdgeInsets.only(bottom: 8),
           child: ListTile(
             leading: CircleAvatar(
-              backgroundColor: AppTheme.primaryColor.withOpacity(0.2),
+              backgroundColor: AppTheme.primaryColor.withValues(alpha:0.2),
               child: Text(
                 friend.nickname[0].toUpperCase(),
                 style: TextStyle(color: AppTheme.primaryColor),
@@ -235,7 +235,7 @@ class _FriendViewState extends State<_FriendView>
             child: Row(
               children: [
                 CircleAvatar(
-                  backgroundColor: AppTheme.primaryColor.withOpacity(0.2),
+                  backgroundColor: AppTheme.primaryColor.withValues(alpha:0.2),
                   child: Text(
                     request.nickname[0].toUpperCase(),
                     style: TextStyle(color: AppTheme.primaryColor),

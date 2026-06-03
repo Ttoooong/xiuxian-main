@@ -64,6 +64,7 @@ class ArtifactRepository {
 
   // 添加法宝到背包
   addArtifact(userId: string, artifactId: string, quantity: number = 1): UserArtifact {
+    if (quantity < 1) throw new Error('数量必须大于0');
     const existing = db.prepare('SELECT * FROM user_artifacts WHERE user_id = ? AND artifact_id = ?').get(userId, artifactId) as UserArtifact | undefined;
     
     if (existing) {
@@ -171,10 +172,14 @@ class PetRepository {
     return stmt.all(userId) as (UserPet & Pet)[];
   }
 
-  // 获得灵宠
+  // 获得灵宠（已有则不重复添加）
   addPet(userId: string, petId: string, customName?: string): UserPet {
     const pet = this.findById(petId);
     if (!pet) throw new Error('灵宠不存在');
+
+    // 检查是否已拥有
+    const existing = db.prepare('SELECT * FROM user_pets WHERE user_id = ? AND pet_id = ?').get(userId, petId) as UserPet | undefined;
+    if (existing) return existing;
 
     const id = uuidv4();
     const now = new Date().toISOString();
@@ -187,19 +192,21 @@ class PetRepository {
 
   // 喂养灵宠（增加经验）
   feedPet(userId: string, petId: string, exp: number): UserPet | null {
-    const pet = db.prepare('SELECT * FROM user_pets WHERE user_id = ? AND id = ?').get(userId, petId) as UserPet | undefined;
+    const pet = db.prepare('SELECT * FROM user_pets WHERE user_id = ? AND pet_id = ?').get(userId, petId) as UserPet | undefined;
     if (!pet) return null;
 
     const newExp = pet.exp + exp;
     let newLevel = pet.level;
-    const expToLevel = newLevel * 100; // 每级需要 100 * level 经验
 
-    // 升级
-    while (newExp >= expToLevel) {
+    // 升级（上限100级）
+    const MAX_PET_LEVEL = 100;
+    while (newLevel < MAX_PET_LEVEL) {
+      const expToLevel = newLevel * 100;
+      if (newExp < expToLevel) break;
       newLevel++;
     }
 
-    db.prepare('UPDATE user_pets SET exp = ?, level = ? WHERE user_id = ? AND id = ?').run(newExp, newLevel, userId, petId);
+    db.prepare('UPDATE user_pets SET exp = ?, level = ? WHERE user_id = ? AND pet_id = ?').run(newExp, newLevel, userId, petId);
 
     return { ...pet, exp: newExp, level: newLevel };
   }
@@ -207,15 +214,16 @@ class PetRepository {
   // 获取灵宠加成
   getPetBonus(userId: string): Record<string, number> {
     const pets = this.getUserPets(userId);
+    const MAX_BONUS_PER_TYPE = 2.0; // 每种属性最大加成 200%
     const bonuses: Record<string, number> = {};
     for (const pet of pets) {
-      const bonus = pet.effect_value * pet.level;
+      const bonus = Math.min(pet.effect_value * Math.min(pet.level, 100), MAX_BONUS_PER_TYPE);
       if (pet.effect_type === 'all') {
         for (const type of ['steps', 'running', 'cycling', 'exercise', 'calories', 'sleep']) {
-          bonuses[type] = (bonuses[type] || 0) + bonus;
+          bonuses[type] = Math.min((bonuses[type] || 0) + bonus, MAX_BONUS_PER_TYPE);
         }
       } else {
-        bonuses[pet.effect_type] = (bonuses[pet.effect_type] || 0) + bonus;
+        bonuses[pet.effect_type] = Math.min((bonuses[pet.effect_type] || 0) + bonus, MAX_BONUS_PER_TYPE);
       }
     }
     return bonuses;
@@ -266,6 +274,7 @@ class HerbRepository {
 
   // 添加药材
   addHerb(userId: string, herbId: string, quantity: number = 1): any {
+    if (quantity < 1) throw new Error('数量必须大于0');
     const existing = db.prepare('SELECT * FROM user_herbs WHERE user_id = ? AND herb_id = ?').get(userId, herbId);
     
     if (existing) {

@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import { logger } from '../utils/logger';
 import { captureException, addBreadcrumb } from '../utils/sentry';
 import { AppError } from '../utils/errors';
@@ -31,7 +32,11 @@ export function performanceMonitor(req: Request, res: Response, next: NextFuncti
 }
 
 export function errorHandler(err: Error, req: Request, res: Response, next: NextFunction): void {
-  const errorId = `err_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  const errorId = `err_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`;
 
   // 如果是 AppError，使用其状态码和消息
   if (err instanceof AppError) {
@@ -81,20 +86,6 @@ export function errorHandler(err: Error, req: Request, res: Response, next: Next
     code: 500,
     message: '服务器内部错误',
     errorId,
-    timestamp: Date.now(),
-  });
-}
-
-export function notFoundHandler(req: Request, res: Response): void {
-  logger.warn('Route not found', {
-    method: req.method,
-    path: req.path,
-    userId: req.userId,
-  });
-
-  res.status(404).json({
-    code: 404,
-    message: `Route ${req.method} ${req.path} not found`,
     timestamp: Date.now(),
   });
 }

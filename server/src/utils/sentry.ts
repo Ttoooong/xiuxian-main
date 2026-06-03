@@ -22,21 +22,11 @@ try {
   console.warn('Sentry not available, error tracking disabled');
 }
 
-export const sentry = Sentry;
-
 export function captureException(error: Error, context?: Record<string, any>): void {
   if (sentryEnabled && Sentry) {
     Sentry.captureException(error, { extra: context });
   } else {
     console.error('Error captured:', error, context);
-  }
-}
-
-export function captureMessage(message: string, level: string = 'info'): void {
-  if (sentryEnabled && Sentry) {
-    Sentry.captureMessage(message, level);
-  } else {
-    console.log(`[${level}] ${message}`);
   }
 }
 

@@ -1,4 +1,4 @@
-import db from './database';
+import db, { withTransactionSync } from './database';
 import { v4 as uuidv4 } from 'uuid';
 
 export interface ChatRoom {
@@ -45,25 +45,27 @@ class MessageRepository {
   // ==================== 私聊 ====================
 
   getOrCreatePrivateRoom(userId1: string, userId2: string): ChatRoom {
-    const existing = db.prepare(`
-      SELECT cr.* FROM chat_rooms cr
-      JOIN chat_room_members m1 ON cr.id = m1.room_id AND m1.user_id = ?
-      JOIN chat_room_members m2 ON cr.id = m2.room_id AND m2.user_id = ?
-      WHERE cr.type = 'private'
-    `).get(userId1, userId2) as ChatRoom | undefined;
+    return withTransactionSync(() => {
+      const existing = db.prepare(`
+        SELECT cr.* FROM chat_rooms cr
+        JOIN chat_room_members m1 ON cr.id = m1.room_id AND m1.user_id = ?
+        JOIN chat_room_members m2 ON cr.id = m2.room_id AND m2.user_id = ?
+        WHERE cr.type = 'private'
+      `).get(userId1, userId2) as ChatRoom | undefined;
 
-    if (existing) return existing;
+      if (existing) return existing;
 
-    const id = uuidv4();
-    const now = new Date().toISOString();
-    db.prepare('INSERT INTO chat_rooms (id, type, created_at, updated_at) VALUES (?, ?, ?, ?)')
-      .run(id, 'private', now, now);
-    db.prepare('INSERT INTO chat_room_members (id, room_id, user_id, created_at) VALUES (?, ?, ?, ?)')
-      .run(uuidv4(), id, userId1, now);
-    db.prepare('INSERT INTO chat_room_members (id, room_id, user_id, created_at) VALUES (?, ?, ?, ?)')
-      .run(uuidv4(), id, userId2, now);
+      const id = uuidv4();
+      const now = new Date().toISOString();
+      db.prepare('INSERT INTO chat_rooms (id, type, created_at, updated_at) VALUES (?, ?, ?, ?)')
+        .run(id, 'private', now, now);
+      db.prepare('INSERT INTO chat_room_members (id, room_id, user_id, created_at) VALUES (?, ?, ?, ?)')
+        .run(uuidv4(), id, userId1, now);
+      db.prepare('INSERT INTO chat_room_members (id, room_id, user_id, created_at) VALUES (?, ?, ?, ?)')
+        .run(uuidv4(), id, userId2, now);
 
-    return this.findRoomById(id)!;
+      return this.findRoomById(id)!;
+    });
   }
 
   findRoomById(id: string): ChatRoom | null {
@@ -73,7 +75,7 @@ class MessageRepository {
   getUserRooms(userId: string): (ChatRoom & { unread_count: number; peer_name: string; peer_avatar: string | null })[] {
     return db.prepare(`
       SELECT cr.*,
-        (SELECT COUNT(*) FROM messages msg WHERE msg.room_id = cr.id AND msg.created_at > COALESCE(m.last_read_at, '1970-01-01')) as unread_count,
+        (SELECT COUNT(*) FROM messages msg WHERE msg.room_id = cr.id AND msg.created_at > COALESCE(m.last_read_at, '1970-01-01') AND msg.sender_id != ?) as unread_count,
         u.nickname as peer_name,
         u.avatar as peer_avatar
       FROM chat_rooms cr
@@ -82,7 +84,7 @@ class MessageRepository {
       LEFT JOIN users u ON m2.user_id = u.id
       WHERE cr.type = 'private'
       ORDER BY cr.last_message_at DESC NULLS LAST, cr.updated_at DESC
-    `).all(userId, userId) as any[];
+    `).all(userId, userId, userId) as any[];
   }
 
   getRoomMessages(roomId: string, limit: number = 50, before?: string): (Message & { sender_name: string; sender_avatar: string | null })[] {
@@ -105,18 +107,20 @@ class MessageRepository {
   }
 
   sendMessage(roomId: string, senderId: string, content: string, type: string = 'text'): Message {
-    const id = uuidv4();
-    const now = new Date().toISOString();
-    db.prepare(`
-      INSERT INTO messages (id, room_id, sender_id, content, type, is_system, created_at)
-      VALUES (?, ?, ?, ?, ?, 0, ?)
-    `).run(id, roomId, senderId, content, type, now);
+    return withTransactionSync(() => {
+      const id = uuidv4();
+      const now = new Date().toISOString();
+      db.prepare(`
+        INSERT INTO messages (id, room_id, sender_id, content, type, is_system, created_at)
+        VALUES (?, ?, ?, ?, ?, 0, ?)
+      `).run(id, roomId, senderId, content, type, now);
 
-    const preview = content.length > 50 ? content.substring(0, 50) + '...' : content;
-    db.prepare('UPDATE chat_rooms SET last_message = ?, last_message_at = ?, updated_at = ? WHERE id = ?')
-      .run(preview, now, now, roomId);
+      const preview = content.length > 50 ? content.substring(0, 50) + '...' : content;
+      db.prepare('UPDATE chat_rooms SET last_message = ?, last_message_at = ?, updated_at = ? WHERE id = ?')
+        .run(preview, now, now, roomId);
 
-    return db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as Message;
+      return db.prepare('SELECT * FROM messages WHERE id = ?').get(id) as Message;
+    });
   }
 
   getUnreadCount(roomId: string, userId: string): number {
@@ -143,6 +147,15 @@ class MessageRepository {
     const result = db.prepare('SELECT id FROM chat_room_members WHERE room_id = ? AND user_id = ?')
       .get(roomId, userId);
     return !!result;
+  }
+
+  removeSectRoomMember(sectId: string, userId: string): void {
+    db.prepare(`
+      DELETE FROM chat_room_members
+      WHERE user_id = ? AND room_id IN (
+        SELECT id FROM chat_rooms WHERE sect_id = ? AND type = 'sect'
+      )
+    `).run(userId, sectId);
   }
 
   // ==================== 宗门聊天 ====================

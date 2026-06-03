@@ -1,6 +1,9 @@
 import { sectRepository, Sect, SectMember, CreateSectData } from '../models/sect.repository';
 import { userRepository } from '../models/user.repository';
-import { SECT_CONFIG, SectLevel } from '../types';
+import { messageRepository } from '../models/message.repository';
+import { SECT_CONFIG, SectLevel, REALM_NAMES } from '../types';
+import { ValidationError, NotFoundError, ConflictError, ForbiddenError } from '../utils/errors';
+import db, { withTransactionSync } from '../models/database';
 
 export interface SectInfo extends Sect {
   leader_name?: string;
@@ -29,28 +32,34 @@ export class SectService {
   createSect(data: CreateSectData): CreateSectResult {
     const existingSect = sectRepository.getUserSect(data.leader_id);
     if (existingSect) {
-      throw new Error('您已加入宗门，无法创建新宗门');
-    }
-
-    const existing = sectRepository.findByName(data.name);
-    if (existing) {
-      throw new Error('宗门名称已存在');
+      throw new ConflictError('您已加入宗门，无法创建新宗门');
     }
 
     const cultivation = userRepository.getCultivation(data.leader_id);
     if (!cultivation) {
-      throw new Error('用户修仙数据不存在');
+      throw new NotFoundError('用户修仙数据不存在');
     }
 
     const requiredQi = SECT_CONFIG[SectLevel.LEVEL_1].requiredQi;
     if (cultivation.total_qi < requiredQi) {
-      throw new Error(`创建宗门需要 ${requiredQi} 真气，当前真气不足`);
+      throw new ValidationError(`创建宗门需要 ${requiredQi} 真气，当前真气不足`);
     }
 
-    const sect = sectRepository.create(data);
+    let sect: any;
+    withTransactionSync(() => {
+      // 名称唯一性检查放在事务内，防止 TOCTOU 竞争
+      const existing = sectRepository.findByName(data.name);
+      if (existing) {
+        throw new ConflictError('宗门名称已存在');
+      }
 
-    userRepository.updateCultivation(data.leader_id, {
-      total_qi: cultivation.total_qi - requiredQi,
+      sect = sectRepository.create(data);
+      // 只从 total_qi 扣除，current_qi 按比例减少（避免 current_qi 被"打折"扣除）
+      const qiDeducted = Math.min(requiredQi, cultivation.total_qi);
+      userRepository.updateCultivation(data.leader_id, {
+        total_qi: Math.max(0, cultivation.total_qi - qiDeducted),
+        current_qi: Math.max(0, cultivation.current_qi - qiDeducted),
+      });
     });
 
     return {
@@ -63,7 +72,7 @@ export class SectService {
   getSect(sectId: string): SectInfo {
     const sect = sectRepository.findById(sectId);
     if (!sect) {
-      throw new Error('宗门不存在');
+      throw new NotFoundError('宗门不存在');
     }
     return this.getSectInfo(sect);
   }
@@ -87,14 +96,17 @@ export class SectService {
 
   // 加入宗门
   joinSect(sectId: string, userId: string): JoinSectResult {
-    // 检查是否已有宗门
+    const sect = sectRepository.findById(sectId);
+    if (!sect) {
+      throw new NotFoundError('宗门不存在');
+    }
+
     const existingSect = sectRepository.getUserSect(userId);
     if (existingSect) {
-      throw new Error('您已加入宗门，请先退出当前宗门');
+      throw new ConflictError('您已加入宗门，请先退出当前宗门');
     }
 
     const member = sectRepository.joinSect(sectId, userId);
-    const sect = sectRepository.findById(sectId)!;
 
     return {
       member,
@@ -107,10 +119,15 @@ export class SectService {
   leaveSect(userId: string): { success: boolean; message: string } {
     const userSect = sectRepository.getUserSect(userId);
     if (!userSect) {
-      throw new Error('您没有加入任何宗门');
+      throw new ConflictError('您没有加入任何宗门');
     }
 
-    sectRepository.leaveSect(userSect.sect.id, userId);
+    withTransactionSync(() => {
+      sectRepository.leaveSectInternal(userSect.sect.id, userId);
+      // 同步清理宗门聊天室成员
+      messageRepository.removeSectRoomMember(userSect.sect.id, userId);
+    });
+
     return {
       success: true,
       message: `已退出宗门「${userSect.sect.name}」`,
@@ -126,7 +143,7 @@ export class SectService {
     const memberInfo = members.find(m => m.user_id === userId);
     if (!memberInfo) return null;
 
-    const { REALM_NAMES } = require('../types');
+    // REALM_NAMES imported at top
     return {
       sect: this.getSectInfo(userSect.sect),
       member: {
@@ -140,11 +157,11 @@ export class SectService {
   getSectMembers(sectId: string): MemberInfo[] {
     const sect = sectRepository.findById(sectId);
     if (!sect) {
-      throw new Error('宗门不存在');
+      throw new NotFoundError('宗门不存在');
     }
 
     const members = sectRepository.getMembers(sectId);
-    const { REALM_NAMES } = require('../types');
+    // REALM_NAMES imported at top
 
     return members.map(m => ({
       ...m,
@@ -154,60 +171,98 @@ export class SectService {
 
   // 设置长老
   setElder(sectId: string, userId: string, operatorId: string): { success: boolean; message: string } {
-    const sect = sectRepository.findById(sectId);
-    if (!sect) throw new Error('宗门不存在');
-    if (sect.leader_id !== operatorId) throw new Error('只有掌门可以设置长老');
+    return withTransactionSync(() => {
+      const sect = sectRepository.findById(sectId);
+      if (!sect) throw new NotFoundError('宗门不存在');
+      if (sect.leader_id !== operatorId) throw new ForbiddenError('只有掌门可以设置长老');
 
-    const success = sectRepository.updateMemberRole(sectId, userId, 'elder');
-    if (!success) throw new Error('设置长老失败');
+      const success = sectRepository.updateMemberRole(sectId, userId, 'elder');
+      if (!success) throw new ConflictError('设置长老失败');
 
-    return { success: true, message: '已将该成员设为长老' };
+      return { success: true, message: '已将该成员设为长老' };
+    });
   }
 
   // 移除长老
   removeElder(sectId: string, userId: string, operatorId: string): { success: boolean; message: string } {
-    const sect = sectRepository.findById(sectId);
-    if (!sect) throw new Error('宗门不存在');
-    if (sect.leader_id !== operatorId) throw new Error('只有掌门可以移除长老');
+    return withTransactionSync(() => {
+      const sect = sectRepository.findById(sectId);
+      if (!sect) throw new NotFoundError('宗门不存在');
+      if (sect.leader_id !== operatorId) throw new ForbiddenError('只有掌门可以移除长老');
 
-    const success = sectRepository.updateMemberRole(sectId, userId, 'member');
-    if (!success) throw new Error('移除长老失败');
+      const success = sectRepository.updateMemberRole(sectId, userId, 'member');
+      if (!success) throw new ConflictError('移除长老失败');
 
-    return { success: true, message: '已移除该成员长老职位' };
+      return { success: true, message: '已移除该成员长老职位' };
+    });
   }
 
   // 转让掌门
   transferLeadership(sectId: string, toUserId: string, fromUserId: string): { success: boolean; message: string } {
-    const sect = sectRepository.findById(sectId);
-    if (!sect) throw new Error('宗门不存在');
-    if (sect.leader_id !== fromUserId) throw new Error('只有掌门可以转让宗门');
+    return withTransactionSync(() => {
+      const sect = sectRepository.findById(sectId);
+      if (!sect) throw new NotFoundError('宗门不存在');
+      if (sect.leader_id !== fromUserId) throw new ForbiddenError('只有掌门可以转让宗门');
 
-    // 验证目标用户是宗门成员
-    const members = sectRepository.getMembers(sectId);
-    const targetMember = members.find(m => m.user_id === toUserId);
-    if (!targetMember) throw new Error('目标用户不是宗门成员');
+      // 验证目标用户是宗门成员（事务内，防止 TOCTOU 竞态）
+      const members = sectRepository.getMembers(sectId);
+      const targetMember = members.find(m => m.user_id === toUserId);
+      if (!targetMember) throw new NotFoundError('目标用户不是宗门成员');
 
-    sectRepository.transferLeadership(sectId, fromUserId, toUserId);
-    return { success: true, message: '掌门之位已成功转让' };
+      sectRepository.transferLeadershipInternal(sectId, fromUserId, toUserId);
+      return { success: true, message: '掌门之位已成功转让' };
+    });
   }
 
   // 解散宗门
   dismissSect(sectId: string, userId: string): { success: boolean; message: string } {
-    const sect = sectRepository.findById(sectId);
-    if (!sect) throw new Error('宗门不存在');
-    if (sect.leader_id !== userId) throw new Error('只有掌门可以解散宗门');
+    return withTransactionSync(() => {
+      const sect = sectRepository.findById(sectId);
+      if (!sect) throw new NotFoundError('宗门不存在');
+      if (sect.leader_id !== userId) throw new ForbiddenError('只有掌门可以解散宗门');
 
-    // 删除所有成员
-    const members = sectRepository.getMembers(sectId);
-    for (const member of members) {
-      if (member.role !== 'leader') {
-        sectRepository.leaveSect(sectId, member.user_id);
+      const members = sectRepository.getMembers(sectId);
+      for (const member of members) {
+        messageRepository.removeSectRoomMember(sectId, member.user_id);
       }
-    }
+      db.prepare('DELETE FROM sect_members WHERE sect_id = ?').run(sectId);
+      sectRepository.delete(sectId);
 
-    // 删除宗门
-    sectRepository.delete(sectId);
-    return { success: true, message: `宗门「${sect.name}」已解散` };
+      return { success: true, message: `宗门「${sect.name}」已解散` };
+    });
+  }
+
+  // 升级宗门
+  upgradeSect(sectId: string, userId: string): { success: boolean; message: string; newLevel: number } {
+    return withTransactionSync(() => {
+      const sect = sectRepository.findById(sectId);
+      if (!sect) throw new NotFoundError('宗门不存在');
+      if (sect.leader_id !== userId) throw new ForbiddenError('只有掌门可以升级宗门');
+
+      const nextLevel = sect.level + 1;
+      const nextConfig = SECT_CONFIG[nextLevel];
+      if (!nextConfig) {
+        throw new ValidationError('宗门已达最高等级');
+      }
+
+      sectRepository.updateTotalQi(sectId);
+      const updatedSect = sectRepository.findById(sectId)!;
+
+      if (updatedSect.total_qi < nextConfig.requiredQi) {
+        throw new ValidationError(`宗门总真气不足，需要 ${nextConfig.requiredQi}，当前 ${updatedSect.total_qi}`);
+      }
+
+      sectRepository.update(sectId, {
+        level: nextLevel,
+        max_members: nextConfig.maxMembers,
+      });
+
+      return {
+        success: true,
+        message: `宗门升级成功！当前等级 ${nextLevel}，成员上限 ${nextConfig.maxMembers}，真气加成 ${(nextConfig.bonus * 100).toFixed(0)}%`,
+        newLevel: nextLevel,
+      };
+    });
   }
 
   // 更新宗门真气
@@ -216,9 +271,19 @@ export class SectService {
   }
 
   // 获取宗门排行榜
-  getLeaderboard(limit: number = 100): (SectInfo & { rank: number })[] {
+  getLeaderboard(limit: number = 100): any[] {
     const sects = sectRepository.getLeaderboard(limit);
-    return sects.map(s => ({ ...this.getSectInfo(s), rank: s.rank }));
+    return sects.map(s => {
+      const info = this.getSectInfo(s);
+      return {
+        rank: s.rank,
+        sect_id: info.id,
+        sect_name: info.name,
+        level: info.level,
+        total_true_qi: info.total_qi,
+        member_count: info.member_count,
+      };
+    });
   }
 
   // 获取宗门等级配置
@@ -233,7 +298,9 @@ export class SectService {
       const leader = userRepository.findById(sect.leader_id);
       leaderName = leader?.nickname || leader?.username;
     }
-    return { ...sect, leader_name: leaderName };
+    // 将 total_qi 映射为 total_true_qi 以匹配前端期望
+    const { total_qi, ...rest } = sect as any;
+    return { ...rest, total_true_qi: total_qi, leader_name: leaderName };
   }
 }
 

@@ -1,5 +1,6 @@
 import { pillRepository, Pill, UserPill, PillEffect } from '../models/pill.repository';
 import { userRepository } from '../models/user.repository';
+import { NotFoundError, ValidationError, ConflictError } from '../utils/errors';
 
 export interface PillInfo extends Pill {
   quantity?: number;
@@ -24,7 +25,7 @@ export class PillService {
   getPillDetail(pillId: string): Pill {
     const pill = pillRepository.findById(pillId);
     if (!pill) {
-      throw new Error('丹药不存在');
+      throw new NotFoundError('丹药不存在');
     }
     return pill;
   }
@@ -42,55 +43,63 @@ export class PillService {
   buyPill(userId: string, pillId: string, quantity: number = 1): { pill: Pill; quantity: number; currency: any; message: string } {
     const pill = pillRepository.findById(pillId);
     if (!pill) {
-      throw new Error('丹药不存在');
+      throw new NotFoundError('丹药不存在');
     }
 
     const currency = (pill as any).price_currency || 'copper';
     const totalCost = pill.price * quantity;
 
-    if (!userRepository.deductCurrency(userId, totalCost, currency)) {
-      const currencyName = currency === 'silver' ? '银两' : currency === 'gold' ? '金锭' : '铜钱';
-      throw new Error(`${currencyName}不足，购买 ${quantity} 个「${pill.name}」需要 ${totalCost} ${currencyName}`);
-    }
+    const { withTransactionSync } = require('../models/database');
 
-    // 添加丹药到库存
-    pillRepository.addUserPill(userId, pillId, quantity);
+    return withTransactionSync(() => {
+      if (!userRepository.deductCurrency(userId, totalCost, currency)) {
+        const currencyName = currency === 'silver' ? '银两' : currency === 'gold' ? '金锭' : '铜钱';
+        throw new ValidationError(`${currencyName}不足，购买 ${quantity} 个「${pill.name}」需要 ${totalCost} ${currencyName}`);
+      }
 
-    return {
-      pill,
-      quantity,
-      currency: userRepository.getCurrency(userId),
-      message: `成功购买 ${quantity} 个「${pill.name}」`,
-    };
+      // 添加丹药到库存
+      pillRepository.addUserPill(userId, pillId, quantity);
+
+      return {
+        pill,
+        quantity,
+        currency: userRepository.getCurrency(userId),
+        message: `成功购买 ${quantity} 个「${pill.name}」`,
+      };
+    });
   }
 
   // 使用丹药
   usePill(userId: string, pillId: string): { effect: PillEffect; pill: Pill; message: string } {
     const pill = pillRepository.findById(pillId);
     if (!pill) {
-      throw new Error('丹药不存在');
+      throw new NotFoundError('丹药不存在');
     }
 
     // 检查库存
     const quantity = pillRepository.getUserPillQuantity(userId, pillId);
     if (quantity <= 0) {
-      throw new Error('您没有该丹药');
+      throw new ConflictError('您没有该丹药');
     }
 
-    // 使用丹药
-    const success = pillRepository.useUserPill(userId, pillId);
-    if (!success) {
-      throw new Error('使用丹药失败');
-    }
+    const { withTransactionSync } = require('../models/database');
 
-    // 创建效果
-    const effect = pillRepository.createPillEffect(userId, pillId, pill);
+    return withTransactionSync(() => {
+      // 使用丹药
+      const success = pillRepository.useUserPill(userId, pillId);
+      if (!success) {
+        throw new ConflictError('使用丹药失败');
+      }
 
-    return {
-      effect,
-      pill,
-      message: `使用「${pill.name}」成功！效果持续 ${pill.duration_hours} 小时`,
-    };
+      // 创建效果
+      const effect = pillRepository.createPillEffect(userId, pillId, pill);
+
+      return {
+        effect,
+        pill,
+        message: `使用「${pill.name}」成功！效果持续 ${pill.duration_hours} 小时`,
+      };
+    });
   }
 
   // 获取用户当前生效的丹药效果

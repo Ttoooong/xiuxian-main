@@ -257,7 +257,7 @@ class UserRealm {
   final int currentQi;
   final int totalQi;
   final int breakthroughCount;
-  final int multiplier;
+  final double multiplier;
 
   UserRealm({
     required this.realmLevel,
@@ -275,7 +275,7 @@ class UserRealm {
       currentQi: json['current_qi'] as int? ?? 0,
       totalQi: json['total_qi'] as int? ?? 0,
       breakthroughCount: json['breakthrough_count'] as int? ?? 0,
-      multiplier: json['multiplier'] as int? ?? 1,
+      multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
     );
   }
 }

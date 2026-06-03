@@ -8,6 +8,11 @@ export class OrderController {
       const userId = req.userId!;
       const { level } = req.body;
 
+      if (!level || ![1, 2, 3].includes(level)) {
+        res.status(400).json({ code: 400, message: 'VIP等级无效，可选值：1、2、3', timestamp: Date.now() });
+        return;
+      }
+
       const order = orderService.createVipOrder(userId, level);
 
       res.status(201).json({
@@ -44,8 +49,8 @@ export class OrderController {
   getUserOrders(req: Request, res: Response, next: NextFunction): void {
     try {
       const userId = req.userId!;
-      const limit = parseInt(req.query.limit as string) || 20;
-      const offset = parseInt(req.query.offset as string) || 0;
+      const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 20, 1), 100);
+      const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);
 
       const result = orderService.getUserOrders(userId, limit, offset);
 

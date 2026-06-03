@@ -160,7 +160,7 @@ class _TrueQiLogPageState extends State<TrueQiLogPage> {
           end: Alignment.bottomRight,
           colors: [
             AppTheme.trueQiColor,
-            AppTheme.trueQiColor.withOpacity(0.8),
+            AppTheme.trueQiColor.withValues(alpha:0.8),
           ],
         ),
         borderRadius: BorderRadius.circular(16),
@@ -248,7 +248,7 @@ class _TrueQiLogPageState extends State<TrueQiLogPage> {
             child: ListTile(
               leading: CircleAvatar(
                 backgroundColor: isIncome
-                    ? AppTheme.trueQiColor.withOpacity(0.1)
+                    ? AppTheme.trueQiColor.withValues(alpha:0.1)
                     : Colors.red.shade50,
                 child: Icon(
                   isIncome ? Icons.add_circle : Icons.remove_circle,

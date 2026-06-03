@@ -21,9 +21,9 @@ class AppTheme {
       brightness: Brightness.light,
       colorScheme: ColorScheme.light(
         primary: _primaryColor,
-        primaryContainer: _primaryLight.withOpacity(0.2),
+        primaryContainer: _primaryLight.withValues(alpha:0.2),
         secondary: _accentColor,
-        secondaryContainer: _accentColor.withOpacity(0.2),
+        secondaryContainer: _accentColor.withValues(alpha:0.2),
         error: _errorColor,
         surface: Colors.white,
         onSurface: Colors.black87,
@@ -133,9 +133,9 @@ class AppTheme {
       brightness: Brightness.dark,
       colorScheme: ColorScheme.dark(
         primary: _primaryLight,
-        primaryContainer: _primaryColor.withOpacity(0.3),
+        primaryContainer: _primaryColor.withValues(alpha:0.3),
         secondary: _accentColor,
-        secondaryContainer: _accentColor.withOpacity(0.3),
+        secondaryContainer: _accentColor.withValues(alpha:0.3),
         error: _errorColor,
         surface: const Color(0xFF1E1E1E),
         onSurface: Colors.white,
@@ -240,4 +240,5 @@ class AppTheme {
   static const Color realmColor = Color(0xFF7C4DFF); // 境界 - 紫色
   static const Color stepsColor = Color(0xFF4CAF50); // 步数 - 绿色
   static const Color sectColor = Color(0xFF00BCD4); // 宗门 - 青色
+  static const Color successColor = Color(0xFF4CAF50); // 成功 - 绿色
 }

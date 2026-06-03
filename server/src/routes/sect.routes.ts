@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { sectController } from '../controllers/sect.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
+import { validate, createSectSchema } from '../validators';
 
 const router = Router();
 
@@ -8,7 +9,7 @@ const router = Router();
 router.use(authMiddleware);
 
 // 宗门 CRUD
-router.post('/', sectController.createSect.bind(sectController));
+router.post('/', validate(createSectSchema), sectController.createSect.bind(sectController));
 router.get('/', sectController.getSectList.bind(sectController));
 router.get('/search', sectController.searchSects.bind(sectController));
 router.get('/my', sectController.getMySect.bind(sectController));
@@ -23,6 +24,7 @@ router.post('/:sectId/leave', sectController.leaveSect.bind(sectController));
 router.post('/:sectId/elder/:targetUserId', sectController.setElder.bind(sectController));
 router.delete('/:sectId/elder/:targetUserId', sectController.removeElder.bind(sectController));
 router.post('/:sectId/transfer/:targetUserId', sectController.transferLeadership.bind(sectController));
+router.post('/:sectId/upgrade', sectController.upgradeSect.bind(sectController));
 router.delete('/:sectId', sectController.dismissSect.bind(sectController));
 
 export default router;

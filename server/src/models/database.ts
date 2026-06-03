@@ -7,38 +7,42 @@ let SQL: SqlJsStatic;
 let db: SqlJsDatabase;
 let dbPath: string;
 
-let dbSaveLock = false;
-let dbSaveQueue: Array<() => void> = [];
 const DB_SAVE_DEBOUNCE_MS = 1000;
 
-async function processSaveQueue(): Promise<void> {
-  while (dbSaveQueue.length > 0) {
-    const next = dbSaveQueue.shift();
-    if (next) next();
-  }
-}
-
 export function saveDatabase(): void {
-  if (dbSaveLock) {
-    dbSaveQueue.push(() => saveDatabaseDirect());
-    return;
-  }
   saveDatabaseDirect();
 }
 
 function saveDatabaseDirect(): void {
   if (!db || !dbPath) return;
-  
+
   try {
     const data = db.export();
     const buffer = Buffer.from(data);
     fs.writeFileSync(dbPath, buffer);
-    
-    const backupPath = dbPath.replace('.db', `_backup_${Date.now()}.db`);
+  } catch (error) {
+    console.error('Database save error:', error);
+  }
+}
+
+// 备份单独调度，不在每次写入时执行
+let lastBackupTime = 0;
+const BACKUP_INTERVAL_MS = 60 * 60 * 1000; // 每小时备份一次
+
+function maybeBackup(): void {
+  if (!db || !dbPath) return;
+  const now = Date.now();
+  if (now - lastBackupTime < BACKUP_INTERVAL_MS) return;
+  lastBackupTime = now;
+
+  try {
+    const data = db.export();
+    const buffer = Buffer.from(data);
+    const backupPath = dbPath.replace('.db', `_backup_${now}.db`);
     fs.writeFileSync(backupPath, buffer);
     cleanOldBackups();
   } catch (error) {
-    console.error('Database save error:', error);
+    console.error('Database backup error:', error);
   }
 }
 
@@ -90,6 +94,9 @@ export async function initDatabaseAsync(): Promise<void> {
   } else {
     db = new SQL.Database();
   }
+
+  // 启用外键约束（sql.js 默认关闭）
+  db.run('PRAGMA foreign_keys = ON');
 
   // 创建表
   createTables();
@@ -516,6 +523,7 @@ function createTables(): void {
       level INTEGER DEFAULT 1,
       exp INTEGER DEFAULT 0,
       acquired_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(user_id, pet_id),
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (pet_id) REFERENCES pets(id) ON DELETE CASCADE
     )
@@ -1217,8 +1225,10 @@ export function withTransactionSync<T>(callback: SyncTransactionCallback<T>): T 
 export default {
   run: (sql: string, params: any[] = []): { changes: number; lastInsertRowId: number } => {
     db.run(sql, params);
-    saveDatabase();
-    return { changes: 1, lastInsertRowId: 0 };
+    const changes = db.getRowsModified();
+    debouncedSaveDatabase();
+    maybeBackup();
+    return { changes, lastInsertRowId: 0 };
   },
   get: (sql: string, params: any[] = []): any => {
     const stmt = db.prepare(sql);
@@ -1243,41 +1253,53 @@ export default {
   },
   exec: (sql: string): void => {
     db.exec(sql);
-    saveDatabase();
+    debouncedSaveDatabase();
+    maybeBackup();
   },
   prepare: (sql: string): any => {
     const stmt = db.prepare(sql);
+    let freed = false;
+    const checkFreed = () => { if (freed) throw new Error('Statement already freed'); };
     return {
       run: (...params: any[]): { changes: number } => {
+        checkFreed();
         stmt.bind(params);
         stmt.step();
+        const changes = db.getRowsModified();
+        freed = true;
         stmt.free();
-        saveDatabase();
-        return { changes: 1 };
+        debouncedSaveDatabase();
+        maybeBackup();
+        return { changes };
       },
       get: (...params: any[]): any => {
+        checkFreed();
         stmt.bind(params);
         if (stmt.step()) {
           const row = stmt.getAsObject();
+          freed = true;
           stmt.free();
           return row;
         }
+        freed = true;
         stmt.free();
         return null;
       },
       all: (...params: any[]): any[] => {
+        checkFreed();
         stmt.bind(params);
         const results: any[] = [];
         while (stmt.step()) {
           results.push(stmt.getAsObject());
         }
+        freed = true;
         stmt.free();
         return results;
       },
-      step: () => stmt.step(),
-      getAsObject: () => stmt.getAsObject(),
-      bind: (...params: any[]) => stmt.bind(params),
-      free: () => stmt.free(),
+      step: () => { checkFreed(); return stmt.step(); },
+      getAsObject: () => { checkFreed(); return stmt.getAsObject(); },
+      bind: (...params: any[]) => { checkFreed(); stmt.bind(params); },
+      free: () => { if (!freed) { freed = true; stmt.free(); } },
     };
   },
 };

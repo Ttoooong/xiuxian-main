@@ -33,12 +33,6 @@ export interface UserCultivation {
   updated_at: string;
 }
 
-// 货币换算常量
-export const CURRENCY_RATES = {
-  COPPER_PER_SILVER: 1000,
-  SILVER_PER_GOLD: 100,
-} as const;
-
 export interface CurrencyBalance {
   copper: number;
   silver: number;
@@ -155,6 +149,12 @@ export class UserRepository {
     return this.findById(id);
   }
 
+  // 专门更新密码哈希
+  updatePassword(id: string, passwordHash: string): void {
+    const stmt = db.prepare('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?');
+    stmt.run(passwordHash, new Date().toISOString(), id);
+  }
+
   // 删除用户
   delete(id: string): boolean {
     const stmt = db.prepare('DELETE FROM users WHERE id = ?');
@@ -266,56 +266,48 @@ export class UserRepository {
     return result ?? { copper: 0, silver: 0, gold: 0, stones: 0 };
   }
 
-  // 添加铜钱
+  // 添加铜钱（原子操作）
   addCopper(userId: string, amount: number, tx?: TransactionWrapper): number {
-    const current = this.getCurrency(userId);
-    const newAmount = current.copper + amount;
     if (tx) {
-      tx.run('UPDATE user_cultivation SET copper = ?, updated_at = ? WHERE user_id = ?', [newAmount, new Date().toISOString(), userId]);
+      tx.run('UPDATE user_cultivation SET copper = copper + ?, updated_at = ? WHERE user_id = ?', [amount, new Date().toISOString(), userId]);
     } else {
-      db.prepare('UPDATE user_cultivation SET copper = ?, updated_at = ? WHERE user_id = ?')
-        .run(newAmount, new Date().toISOString(), userId);
+      db.prepare('UPDATE user_cultivation SET copper = copper + ?, updated_at = ? WHERE user_id = ?')
+        .run(amount, new Date().toISOString(), userId);
     }
-    return newAmount;
+    return this.getCurrency(userId).copper;
   }
 
-  // 添加银两
+  // 添加银两（原子操作）
   addSilver(userId: string, amount: number, tx?: TransactionWrapper): number {
-    const current = this.getCurrency(userId);
-    const newAmount = current.silver + amount;
     if (tx) {
-      tx.run('UPDATE user_cultivation SET silver = ?, updated_at = ? WHERE user_id = ?', [newAmount, new Date().toISOString(), userId]);
+      tx.run('UPDATE user_cultivation SET silver = silver + ?, updated_at = ? WHERE user_id = ?', [amount, new Date().toISOString(), userId]);
     } else {
-      db.prepare('UPDATE user_cultivation SET silver = ?, updated_at = ? WHERE user_id = ?')
-        .run(newAmount, new Date().toISOString(), userId);
+      db.prepare('UPDATE user_cultivation SET silver = silver + ?, updated_at = ? WHERE user_id = ?')
+        .run(amount, new Date().toISOString(), userId);
     }
-    return newAmount;
+    return this.getCurrency(userId).silver;
   }
 
-  // 添加金锭
+  // 添加金锭（原子操作）
   addGold(userId: string, amount: number, tx?: TransactionWrapper): number {
-    const current = this.getCurrency(userId);
-    const newAmount = current.gold + amount;
     if (tx) {
-      tx.run('UPDATE user_cultivation SET gold = ?, updated_at = ? WHERE user_id = ?', [newAmount, new Date().toISOString(), userId]);
+      tx.run('UPDATE user_cultivation SET gold = gold + ?, updated_at = ? WHERE user_id = ?', [amount, new Date().toISOString(), userId]);
     } else {
-      db.prepare('UPDATE user_cultivation SET gold = ?, updated_at = ? WHERE user_id = ?')
-        .run(newAmount, new Date().toISOString(), userId);
+      db.prepare('UPDATE user_cultivation SET gold = gold + ?, updated_at = ? WHERE user_id = ?')
+        .run(amount, new Date().toISOString(), userId);
     }
-    return newAmount;
+    return this.getCurrency(userId).gold;
   }
 
-  // 添加灵石（保留兼容）
+  // 添加灵石（原子操作）
   addStones(userId: string, amount: number, tx?: TransactionWrapper): number {
-    const current = this.getStones(userId, tx);
-    const newAmount = current + amount;
     if (tx) {
-      tx.run('UPDATE user_cultivation SET stones = ?, updated_at = ? WHERE user_id = ?', [newAmount, new Date().toISOString(), userId]);
+      tx.run('UPDATE user_cultivation SET stones = stones + ?, updated_at = ? WHERE user_id = ?', [amount, new Date().toISOString(), userId]);
     } else {
-      db.prepare('UPDATE user_cultivation SET stones = ?, updated_at = ? WHERE user_id = ?')
-        .run(newAmount, new Date().toISOString(), userId);
+      db.prepare('UPDATE user_cultivation SET stones = stones + ?, updated_at = ? WHERE user_id = ?')
+        .run(amount, new Date().toISOString(), userId);
     }
-    return newAmount;
+    return this.getStones(userId, tx);
   }
 
   // 扣除铜钱（返回是否成功，原子操作）

@@ -58,7 +58,7 @@ export class VipController {
   setAutoRenew(req: Request, res: Response, next: NextFunction): void {
     try {
       const userId = req.userId!;
-      const { autoRenew } = req.body;
+      const autoRenew = !!req.body.autoRenew;
 
       const result = vipService.setAutoRenew(userId, autoRenew);
 

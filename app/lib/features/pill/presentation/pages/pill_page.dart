@@ -127,7 +127,7 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
                   end: Alignment.bottomRight,
                   colors: [
                     _getPillColor(pill.effectType),
-                    _getPillColor(pill.effectType).withOpacity(0.7),
+                    _getPillColor(pill.effectType).withValues(alpha:0.7),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(16),
@@ -254,8 +254,8 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
               height: 50,
               decoration: BoxDecoration(
                 color: isExpired 
-                    ? Colors.grey.withOpacity(0.2)
-                    : _getPillColor(userPill.effectType).withOpacity(0.2),
+                    ? Colors.grey.withValues(alpha:0.2)
+                    : _getPillColor(userPill.effectType).withValues(alpha:0.2),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Center(
@@ -362,7 +362,7 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
                 gradient: LinearGradient(
                   colors: [
                     Colors.green,
-                    Colors.green.withOpacity(0.7),
+                    Colors.green.withValues(alpha:0.7),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(12),
@@ -434,7 +434,7 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('购买失败: $e')),
+          const SnackBar(content: Text('购买丹药失败，请重试')),
         );
       }
     }
@@ -452,7 +452,7 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('使用失败: $e')),
+          const SnackBar(content: Text('使用丹药失败，请重试')),
         );
       }
     }

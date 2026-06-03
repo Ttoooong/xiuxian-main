@@ -68,11 +68,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
           setState(() {
             _lastEventMessage =
                 _buildEventMessage(state.action, dmg, dealt, event);
-            _lastEventColor = state.action == 'attack'
-                ? Colors.redAccent
-                : state.action == 'defend'
-                    ? Colors.blueAccent
-                    : Colors.purpleAccent;
+            _lastEventColor = _getActionColor(state.action);
             _hpBarValue =
                 (state.trial.currentHp / state.trial.maxHp).clamp(0.0, 1.0);
             _isExecuting = false;
@@ -213,7 +209,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                   Container(
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                        color: color.withOpacity(0.1),
+                        color: color.withValues(alpha:0.1),
                         borderRadius: BorderRadius.circular(12)),
                     child: Icon(typeIcons[trial.type] ?? Icons.flash_on,
                         color: color, size: 28),
@@ -274,7 +270,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-          color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(4)),
+          color: color.withValues(alpha:0.1), borderRadius: BorderRadius.circular(4)),
       child: Text(text,
           style: TextStyle(
               color: color, fontSize: 12, fontWeight: FontWeight.bold)),
@@ -358,7 +354,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                   width: 100,
                   height: 100,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.15),
+                    color: Colors.white.withValues(alpha:0.15),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(typeIcons[trialType] ?? Icons.flash_on,
@@ -394,11 +390,11 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
-                    color: (_lastEventColor ?? Colors.white).withOpacity(0.15),
+                    color: (_lastEventColor ?? Colors.white).withValues(alpha:0.15),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
                         color:
-                            (_lastEventColor ?? Colors.white).withOpacity(0.3)),
+                            (_lastEventColor ?? Colors.white).withValues(alpha:0.3)),
                   ),
                   child: Row(
                     children: [
@@ -447,6 +443,42 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                           Colors.greenAccent, () => _executeAction(context, 'use_item'))),
                 ],
               ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                      child: _buildTrialAction(Icons.auto_awesome, '神通',
+                          Colors.amber, () => _executeAction(context, 'special_skill'))),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: _buildTrialAction(Icons.whatshot, '燃真气',
+                          Colors.deepOrange, () => _executeAction(context, 'sacrifice_qi'))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                      child: _buildTrialAction(Icons.charging_station, '蓄力',
+                          Colors.cyan, () => _executeAction(context, 'channel_power'))),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: _buildTrialAction(Icons.diamond, '法宝',
+                          Colors.indigoAccent, () => _executeAction(context, 'use_artifact'))),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                      child: _buildTrialAction(Icons.pets, '灵宠',
+                          Colors.brown, () => _executeAction(context, 'call_pet'))),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: _buildTrialAction(Icons.volunteer_activism, '祈祷',
+                          Colors.pinkAccent, () => _executeAction(context, 'pray'))),
+                ],
+              ),
               const SizedBox(height: 16),
               TextButton.icon(
                 onPressed: _isExecuting ? null : () => _showSkipDialog(context),
@@ -489,7 +521,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                   Container(
                       height: 24,
                       decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.1),
+                          color: Colors.white.withValues(alpha:0.1),
                           borderRadius: BorderRadius.circular(8))),
                   FractionallySizedBox(
                     widthFactor: val,
@@ -553,7 +585,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
   Widget _buildTrialAction(
       IconData icon, String label, Color color, VoidCallback onTap) {
     return Material(
-      color: Colors.white.withOpacity(0.1),
+      color: Colors.white.withValues(alpha:0.1),
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: _isExecuting ? null : onTap,
@@ -562,7 +594,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
           padding: const EdgeInsets.symmetric(vertical: 16),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: color.withOpacity(0.4)),
+            border: Border.all(color: color.withValues(alpha:0.4)),
           ),
           child: Column(
             children: [
@@ -592,7 +624,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
             decoration: BoxDecoration(
               gradient: LinearGradient(colors: [
                 AppTheme.realmColor,
-                AppTheme.realmColor.withOpacity(0.7)
+                AppTheme.realmColor.withValues(alpha:0.7)
               ]),
               borderRadius: BorderRadius.circular(12),
             ),
@@ -638,7 +670,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: (isSuccess ? Colors.green : Colors.red)
-              .withOpacity(0.1),
+              .withValues(alpha:0.1),
           child: Icon(isSuccess ? Icons.check_circle : Icons.cancel,
               color: isSuccess ? Colors.green : Colors.red),
         ),
@@ -763,6 +795,22 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
         .add(ExecuteAction(activeTrial.id, action));
   }
 
+  Color _getActionColor(String action) {
+    switch (action) {
+      case 'attack': return Colors.redAccent;
+      case 'defend': return Colors.blueAccent;
+      case 'meditate': return Colors.purpleAccent;
+      case 'use_item': return Colors.greenAccent;
+      case 'special_skill': return Colors.amber;
+      case 'sacrifice_qi': return Colors.deepOrange;
+      case 'channel_power': return Colors.cyan;
+      case 'use_artifact': return Colors.indigoAccent;
+      case 'call_pet': return Colors.brown;
+      case 'pray': return Colors.pinkAccent;
+      default: return Colors.purpleAccent;
+    }
+  }
+
   String _buildEventMessage(
       String action, int dmgTaken, int dmgDealt, Map<String, dynamic> event) {
     switch (action) {
@@ -774,6 +822,18 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
         return '凝神冥想，恢复灵力';
       case 'use_item':
         return '使用道具辅助渡劫';
+      case 'special_skill':
+        return '施展神通！造成 $dmgDealt 点伤害${dmgTaken > 0 ? '，受到 $dmgTaken 点反击' : ''}';
+      case 'sacrifice_qi':
+        return '燃烧真气！造成 $dmgDealt 点伤害，消耗灵力';
+      case 'channel_power':
+        return '蓄力中...准备下轮爆发';
+      case 'use_artifact':
+        return '激活法宝特效，恢复生命和灵力';
+      case 'call_pet':
+        return '灵宠助战！${dmgDealt > 0 ? '造成 $dmgDealt 点伤害' : ''}';
+      case 'pray':
+        return '向天道祈祷...';
       default:
         return event['event_description'] ?? '回合结束';
     }

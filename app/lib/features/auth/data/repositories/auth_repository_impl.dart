@@ -206,6 +206,11 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<void> logout() async {
+    try {
+      await _apiClient.post(ApiConstants.logout);
+    } catch (_) {
+      // 即使服务端退出失败，也清除本地数据
+    }
     await _secureStorage.clearAll();
   }
 

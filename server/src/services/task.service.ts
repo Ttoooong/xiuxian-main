@@ -2,6 +2,8 @@ import { taskRepository, achievementRepository, TaskReward } from '../models/tas
 import { userRepository } from '../models/user.repository';
 import { notificationRepository } from '../models/notification.repository';
 import db from '../models/database';
+import { withTransactionSync } from '../models/database';
+import { ConflictError, NotFoundError } from '../utils/errors';
 
 export interface ClaimTaskResult {
   reward: TaskReward;
@@ -31,64 +33,61 @@ class TaskService {
 
   // 领取任务奖励
   claimTaskReward(userId: string, taskId: string): ClaimTaskResult {
-    const reward = taskRepository.claimReward(userId, taskId);
-    if (!reward) {
-      throw new Error('任务未完成或已领取');
-    }
+    return withTransactionSync(() => {
+      const reward = taskRepository.claimRewardInternal(userId, taskId);
+      if (!reward) {
+        throw new ConflictError('任务未完成或已领取');
+      }
 
-    this.dispenseReward(userId, reward);
+      this.dispenseReward(userId, reward);
 
-    const currency = userRepository.getCurrency(userId);
-    return { reward, currency };
+      const currency = userRepository.getCurrency(userId);
+      return { reward, currency };
+    });
   }
 
   // 领取成就奖励
   claimAchievementReward(userId: string, achievementId: string): ClaimAchievementResult {
-    const userAch = db.prepare(`
-      SELECT ua.*, a.name, a.reward_copper, a.reward_silver, a.reward_gold, a.reward_qi, a.reward_stones, a.reward_vip_days
-      FROM user_achievements ua
-      JOIN achievements a ON ua.achievement_id = a.id
-      WHERE ua.user_id = ? AND ua.achievement_id = ? AND ua.unlocked = 1
-    `).get(userId, achievementId) as any;
+    return withTransactionSync(() => {
+      // 原子标记已领取（防止并发重复领取）
+      const claimResult = db.prepare(
+        "UPDATE user_achievements SET claimed_at = ? WHERE user_id = ? AND achievement_id = ? AND unlocked = 1 AND claimed_at IS NULL"
+      ).run(new Date().toISOString(), userId, achievementId);
 
-    if (!userAch) {
-      throw new Error('成就未解锁或不存在');
-    }
+      if (claimResult.changes === 0) {
+        throw new ConflictError('奖励已领取或成就未解锁');
+      }
 
-    const alreadyClaimed = db.prepare(
-      "SELECT id FROM user_achievements WHERE user_id = ? AND achievement_id = ? AND claimed_at IS NOT NULL"
-    ).get(userId, achievementId);
+      const userAch = db.prepare(`
+        SELECT ua.*, a.name, a.reward_copper, a.reward_silver, a.reward_gold, a.reward_qi, a.reward_stones, a.reward_vip_days
+        FROM user_achievements ua
+        JOIN achievements a ON ua.achievement_id = a.id
+        WHERE ua.user_id = ? AND ua.achievement_id = ?
+      `).get(userId, achievementId) as any;
 
-    if (alreadyClaimed) {
-      throw new Error('奖励已领取');
-    }
+      const reward: TaskReward & { vip_days: number } = {
+        copper: userAch.reward_copper || 0,
+        silver: userAch.reward_silver || 0,
+        gold: userAch.reward_gold || 0,
+        qi: userAch.reward_qi || 0,
+        stones: userAch.reward_stones || 0,
+        vip_days: userAch.reward_vip_days || 0,
+      };
 
-    const reward: TaskReward & { vip_days: number } = {
-      copper: userAch.reward_copper || 0,
-      silver: userAch.reward_silver || 0,
-      gold: userAch.reward_gold || 0,
-      qi: userAch.reward_qi || 0,
-      stones: userAch.reward_stones || 0,
-      vip_days: userAch.reward_vip_days || 0,
-    };
+      this.dispenseReward(userId, reward);
 
-    this.dispenseReward(userId, reward);
+      // 发放VIP天数
+      if (reward.vip_days > 0) {
+        const vipRepo = require('../models/vip.repository').vipRepository;
+        vipRepo.grantVipDays(userId, reward.vip_days);
+      }
 
-    // 发放VIP天数
-    if (reward.vip_days > 0) {
-      const vipRepo = require('../models/vip.repository').vipRepository;
-      vipRepo.grantVipDays(userId, reward.vip_days);
-    }
+      const rewardDesc = this.describeReward(reward);
+      notificationRepository.create(userId, 'achievement_unlocked', '成就奖励已领取', `「${userAch.name}」奖励：${rewardDesc}`);
 
-    // 标记已领取
-    db.prepare('UPDATE user_achievements SET claimed_at = ? WHERE user_id = ? AND achievement_id = ?')
-      .run(new Date().toISOString(), userId, achievementId);
-
-    const rewardDesc = this.describeReward(reward);
-    notificationRepository.create(userId, 'achievement_unlocked', '成就奖励已领取', `「${userAch.name}」奖励：${rewardDesc}`);
-
-    const currency = userRepository.getCurrency(userId);
-    return { reward, currency };
+      const currency = userRepository.getCurrency(userId);
+      return { reward, currency };
+    });
   }
 
   // 同步健康数据进度
@@ -159,8 +158,10 @@ class TaskService {
         .get(userId) as { total: number };
       achievementRepository.updateProgress(userId, 'total_steps', totalSteps.total);
     }
-    if (realm_level && realm_level > 0) {
-      achievementRepository.updateProgress(userId, 'realm', realm_level);
+    // 从数据库读取实际境界等级，不信任客户端传入值
+    const cultivation = db.prepare('SELECT realm_level FROM user_cultivation WHERE user_id = ?').get(userId) as { realm_level: number } | undefined;
+    if (cultivation && cultivation.realm_level > 0) {
+      achievementRepository.updateProgress(userId, 'realm', cultivation.realm_level);
     }
 
     return userRepository.getCurrency(userId);
@@ -190,20 +191,19 @@ class TaskService {
     taskRepository.addProgress(userId, 'monthly_breakthrough', 1);
   }
 
-  // 辅助方法：获取本周一日期
+  // 辅助方法：获取本周一日期（使用 UTC 避免时区问题）
   private getWeekStart(): string {
     const now = new Date();
-    const dayOfWeek = now.getDay();
+    const dayOfWeek = now.getUTCDay();
     const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-    const monday = new Date(now);
-    monday.setDate(now.getDate() + mondayOffset);
+    const monday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + mondayOffset));
     return monday.toISOString().split('T')[0];
   }
 
   // 辅助方法：获取本月1号日期
   private getMonthStart(): string {
     const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+    return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
   }
 
   // 发放奖励
@@ -211,15 +211,7 @@ class TaskService {
     if (reward.copper > 0) userRepository.addCopper(userId, reward.copper);
     if (reward.silver > 0) userRepository.addSilver(userId, reward.silver);
     if (reward.gold > 0) userRepository.addGold(userId, reward.gold);
-    if (reward.qi > 0) {
-      const cultivation = userRepository.getCultivation(userId);
-      if (cultivation) {
-        userRepository.updateCultivation(userId, {
-          total_qi: cultivation.total_qi + reward.qi,
-          current_qi: cultivation.current_qi + reward.qi,
-        });
-      }
-    }
+    if (reward.qi > 0) userRepository.addQi(userId, reward.qi);
     if (reward.stones > 0) userRepository.addStones(userId, reward.stones);
   }
 

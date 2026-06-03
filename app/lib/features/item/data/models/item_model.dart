@@ -95,8 +95,8 @@ class UserArtifact {
       name: json['name'] as String? ?? '',
       type: json['type'] as String? ?? 'accessory',
       rarity: json['rarity'] as String? ?? 'common',
-      quantity: json['quantity'] as int? ?? 1,
-      equipped: json['equipped'] as int? ?? 0,
+      quantity: (json['quantity'] as num?)?.toInt() ?? 1,
+      equipped: (json['equipped'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -172,8 +172,8 @@ class UserPet {
       petName: json['pet_name'] as String?,
       type: json['type'] as String? ?? 'beast',
       rarity: json['rarity'] as String? ?? 'common',
-      level: json['level'] as int? ?? 1,
-      exp: json['exp'] as int? ?? 0,
+      level: (json['level'] as num?)?.toInt() ?? 1,
+      exp: (json['exp'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -246,8 +246,8 @@ class UserHerb {
       type: json['type'] as String? ?? 'material',
       rarity: json['rarity'] as String? ?? 'common',
       effectType: json['effect_type'] as String? ?? 'none',
-      effectValue: json['effect_value'] as int? ?? 0,
-      quantity: json['quantity'] as int? ?? 0,
+      effectValue: (json['effect_value'] as num?)?.toInt() ?? 0,
+      quantity: (json['quantity'] as num?)?.toInt() ?? 0,
     );
   }
 }

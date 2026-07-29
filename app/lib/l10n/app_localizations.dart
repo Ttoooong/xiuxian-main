@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 
-/// 应用国际化
+import 'translations.dart';
+
+/// 应用国际化（基于 translations.dart 的轻量包装）
+/// - 旧代码 `AppLocalizations.of(context).appName` 仍可用
+/// - 推荐用 `context.t('key')` 或全局 `t('key')`
 class AppLocalizations {
   const AppLocalizations(this.locale);
 
@@ -13,72 +17,63 @@ class AppLocalizations {
   static const LocalizationsDelegate<AppLocalizations> delegate =
       _AppLocalizationsDelegate();
 
-  // 通用
-  String get appName => '修仙养生录';
-  String get loading => '加载中...';
-  String get confirm => '确定';
-  String get cancel => '取消';
-  String get save => '保存';
-  String get delete => '删除';
-  String get edit => '编辑';
-  String get retry => '重试';
-  String get success => '成功';
-  String get error => '错误';
-  String get warning => '警告';
+  // 通用快捷方法（向后兼容旧 API）
+  String get appName => t('common.app_name');
+  String get loading => t('common.loading');
+  String get confirm => t('common.confirm');
+  String get cancel => t('common.cancel');
+  String get save => t('common.save');
+  String get delete => t('common.delete');
+  String get edit => t('common.edit');
+  String get retry => t('common.retry');
+  String get success => t('common.success');
+  String get error => t('common.error');
+  String get warning => t('common.warning');
 
   // 认证
-  String get login => '登录';
-  String get register => '注册';
-  String get logout => '退出登录';
-  String get phone => '手机号';
-  String get password => '密码';
-  String get confirmPassword => '确认密码';
-  String get verificationCode => '验证码';
-  String get sendCode => '发送验证码';
-  String get nickname => '昵称';
-  String get forgotPassword => '忘记密码';
-  String get noAccount => '还没有账号？';
-  String get hasAccount => '已有账号？';
-  String get loginSuccess => '登录成功';
-  String get registerSuccess => '注册成功';
-  String get logoutSuccess => '已退出登录';
+  String get login => t('auth.login');
+  String get register => t('auth.register');
+  String get logout => t('auth.logout');
+  String get phone => t('auth.phone');
+  String get password => t('auth.password');
+  String get confirmPassword => t('auth.confirm_password');
+  String get verificationCode => t('auth.verification_code');
+  String get sendCode => t('auth.send_code');
+  String get nickname => t('auth.nickname');
+  String get forgotPassword => t('auth.forgot_password');
+  String get noAccount => t('auth.no_account');
+  String get hasAccount => t('auth.has_account');
+  String get loginSuccess => t('auth.login_success');
+  String get registerSuccess => t('auth.register_success');
+  String get logoutSuccess => t('auth.logout_success');
 
-  // 验证消息
-  String get phoneRequired => '请输入手机号';
-  String get phoneInvalid => '请输入正确的手机号';
-  String get passwordRequired => '请输入密码';
-  String get passwordTooShort => '密码长度至少6位';
-  String get passwordNotMatch => '两次输入的密码不一致';
-  String get codeRequired => '请输入验证码';
-  String get codeInvalid => '验证码格式不正确';
-
-  // 错误消息
-  String get networkError => '网络连接失败，请检查网络设置';
-  String get serverError => '服务器错误，请稍后重试';
-  String get unknownError => '发生未知错误';
+  // 错误
+  String get networkError => t('common.network_error');
+  String get serverError => t('common.server_error');
+  String get unknownError => t('common.unknown_error');
 
   // 首页
-  String get practice => '修炼';
-  String get realm => '境界';
-  String get profile => '我的';
-  String get todayTrueQi => '今日真气';
-  String get todaySteps => '今日步数';
-  String get totalTrueQi => '累计真气';
-  String get totalSteps => '总步数';
-  String get practiceDays => '修炼天数';
-  String get sync => '同步';
+  String get practice => t('home.tab_practice');
+  String get realm => t('realm.title');
+  String get profile => t('home.tab_profile');
+  String get todayTrueQi => t('home.today_qi');
+  String get todaySteps => t('home.today_steps');
+  String get totalTrueQi => t('home.total_qi');
+  String get totalSteps => t('home.total_steps');
+  String get practiceDays => t('home.practice_days');
+  String get sync => t('home.sync');
 
   // 境界
-  String get realmLevel => '境界等级';
-  String get realmMultiplier => '境界倍率';
-  String get nextRealm => '下一境界';
-  String get requiredTrueQi => '需要真气';
-  String get breakthroughTask => '突破任务';
+  String get realmLevel => t('realm.level');
+  String get realmMultiplier => t('realm.multiplier');
+  String get nextRealm => t('home.next_realm');
+  String get requiredTrueQi => t('realm.required_qi');
+  String get breakthroughTask => t('realm.breakthrough_task');
 
   // 设置
-  String get settings => '设置';
-  String get help => '帮助与反馈';
-  String get about => '关于';
+  String get settings => t('settings.title');
+  String get help => t('home.feedback');
+  String get about => t('settings.about');
 }
 
 class _AppLocalizationsDelegate

@@ -16,9 +16,9 @@ import '../storage/secure_storage.dart';
 /// - 请求日志
 class ApiClient {
   late final Dio _dio;
-  final SecureStorage _secureStorage;
+  final SecureStorageInterface _secureStorage;
 
-  ApiClient({required SecureStorage secureStorage}) : _secureStorage = secureStorage {
+  ApiClient({required SecureStorageInterface secureStorage}) : _secureStorage = secureStorage {
     _dio = Dio(
       BaseOptions(
         baseUrl: ApiConstants.baseUrl,
@@ -105,14 +105,14 @@ class ApiClient {
 ///
 /// 自动添加 Token 到请求头，处理 Token 过期刷新（带互斥锁）
 class _AuthInterceptor extends Interceptor {
-  final SecureStorage _secureStorage;
+  final SecureStorageInterface _secureStorage;
   final Dio _dio;
 
   // 刷新锁：防止多个401同时触发刷新
   static Completer<void>? _refreshCompleter;
 
   _AuthInterceptor({
-    required SecureStorage secureStorage,
+    required SecureStorageInterface secureStorage,
     required Dio dio,
   })  : _secureStorage = secureStorage,
         _dio = dio;

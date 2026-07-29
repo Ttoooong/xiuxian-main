@@ -9,3 +9,4 @@ dist
 coverage
 *.md
 __tests__
+server/backups/

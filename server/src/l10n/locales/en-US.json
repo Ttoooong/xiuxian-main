@@ -1,0 +1,126 @@
+{
+  "_meta": {
+    "name": "English (US)",
+    "code": "en-US",
+    "rtl": false
+  },
+  "auth": {
+    "login_failed": "Login failed",
+    "invalid_phone_or_password": "Invalid phone or password",
+    "phone_required": "Phone number is required",
+    "password_required": "Password is required",
+    "captcha_invalid": "Invalid captcha",
+    "token_expired": "Session expired, please log in again",
+    "account_locked": "Account is locked. Try again in {minutes} minutes",
+    "register_phone_exists": "This phone number is already registered",
+    "register_failed": "Registration failed"
+  },
+  "user": {
+    "not_found": "User not found",
+    "nickname_too_long": "Nickname must not exceed {max} characters",
+    "profile_update_failed": "Failed to update profile"
+  },
+  "order": {
+    "not_found": "Order not found",
+    "already_paid": "Order already paid",
+    "create_failed": "Failed to create order",
+    "refund_failed": "Refund failed",
+    "signature_invalid": "Signature verification failed"
+  },
+  "payment": {
+    "provider_unavailable": "Payment provider unavailable",
+    "wechat_failed": "WeChat Pay failed",
+    "alipay_failed": "Alipay failed",
+    "callback_invalid": "Invalid callback signature"
+  },
+  "sms": {
+    "send_failed": "Failed to send SMS",
+    "aliyun_failed": "Aliyun SMS failed",
+    "tencent_failed": "Tencent SMS failed"
+  },
+  "push": {
+    "send_failed": "Failed to send push notification",
+    "fcm_failed": "FCM push failed",
+    "apns_failed": "APNs push failed",
+    "jpush_failed": "JPush failed",
+    "device_not_found": "Device not registered"
+  },
+  "oauth": {
+    "wechat_failed": "WeChat login failed",
+    "apple_failed": "Apple login failed",
+    "google_failed": "Google login failed",
+    "invalid_code": "Invalid authorization code"
+  },
+  "sect": {
+    "not_found": "Sect not found",
+    "already_joined": "You have already joined a sect. Please leave first.",
+    "not_leader_cannot_leave": "Leader cannot leave. Please transfer leadership first.",
+    "name_taken": "Sect name already taken",
+    "create_failed": "Failed to create sect",
+    "transfer_failed": "Failed to transfer leadership",
+    "dismiss_failed": "Failed to dismiss sect"
+  },
+  "chat": {
+    "room_not_found": "Chat room not found",
+    "send_failed": "Failed to send message",
+    "permission_denied": "No access to this chat room",
+    "join_failed": "Failed to join chat room"
+  },
+  "friend": {
+    "not_found": "Friend relationship not found",
+    "already_friend": "Already friends",
+    "request_sent": "Friend request sent",
+    "request_not_found": "Friend request not found"
+  },
+  "gift": {
+    "not_enough_copper": "Not enough copper",
+    "send_failed": "Failed to send gift",
+    "self_gift_not_allowed": "Cannot send gift to yourself"
+  },
+  "health": {
+    "not_found": "Health data not found",
+    "sync_failed": "Failed to sync health data",
+    "permission_denied": "Health data access not authorized",
+    "future_date_not_allowed": "Cannot submit health data for a future date"
+  },
+  "meditation": {
+    "log_failed": "Failed to log meditation"
+  },
+  "cultivation": {
+    "breakthrough_failed": "Breakthrough failed",
+    "insufficient_qi": "Insufficient qi",
+    "already_at_realm": "Already at maximum realm"
+  },
+  "inventory": {
+    "item_not_found": "Item not found",
+    "insufficient_quantity": "Insufficient item quantity"
+  },
+  "vip": {
+    "not_found": "VIP package not found",
+    "purchase_failed": "Failed to purchase VIP",
+    "already_active": "VIP already active"
+  },
+  "invoice": {
+    "apply_failed": "Failed to apply for invoice",
+    "type_invalid": "Invalid invoice type",
+    "not_eligible": "This order is not eligible for invoicing"
+  },
+  "validation": {
+    "required": "{field} is required",
+    "too_short": "{field} must be at least {min} characters",
+    "too_long": "{field} must not exceed {max} characters",
+    "invalid_format": "{field} format is invalid",
+    "must_be_number": "{field} must be a number",
+    "must_be_positive": "{field} must be positive"
+  },
+  "common": {
+    "success": "Success",
+    "failed": "Operation failed",
+    "internal_error": "Internal server error",
+    "rate_limited": "Too many requests. Please try again later.",
+    "not_found": "Resource not found",
+    "forbidden": "Forbidden",
+    "unauthorized": "Unauthorized",
+    "conflict": "Resource conflict"
+  }
+}

@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
 import '../widgets/auth_widgets.dart';
+import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../l10n/translations.dart';
+
 
 /// 注册页面
 class RegisterPage extends StatefulWidget {
@@ -36,10 +41,8 @@ class _RegisterPageState extends State<RegisterPage> {
 
   void _handleSendSms() {
     final phone = _phoneController.text.trim();
-    if (!_isValidPhone(phone)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('请输入正确的手机号')),
-      );
+    if (!Validators.isValidPhone(phone)) {
+      AppSnackbar.warning(context, t('auth.phone_invalid'));
       return;
     }
     context.read<AuthBloc>().add(SendSmsCode(phone));
@@ -56,17 +59,13 @@ class _RegisterPageState extends State<RegisterPage> {
     }
   }
 
-  bool _isValidPhone(String phone) {
-    return RegExp(r'^1[3-9]\d{9}$').hasMatch(phone);
-  }
-
   @override
   Widget build(BuildContext context) {
     return BlocListener<AuthBloc, AuthState>(
       listener: _handleStateChange,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('注册账号'),
+          title: Text(t('auth.register')),
           centerTitle: true,
         ),
         body: SafeArea(
@@ -118,20 +117,15 @@ class _RegisterPageState extends State<RegisterPage> {
         Expanded(
           child: XiuxianTextField(
             controller: _phoneController,
-            labelText: '手机号',
-            hintText: '请输入手机号',
+            labelText: t('auth.phone'),
+            hintText: tf('common.field_required', {'field': t('auth.phone')}),
             prefixIcon: Icons.phone_android,
             keyboardType: TextInputType.phone,
             maxLength: 11,
             textInputAction: TextInputAction.next,
-            validator: (value) {
-              if (value == null || value.isEmpty) {
-                return '请输入手机号';
-              }
-              if (!_isValidPhone(value)) {
-                return '请输入正确的手机号';
-              }
-              return null;
+            validator: (v) {
+              final key = Validators.phone()(v);
+              return key == null ? null : t(key);
             },
           ),
         ),
@@ -148,20 +142,15 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget _buildCodeField() {
     return XiuxianTextField(
       controller: _codeController,
-      labelText: '验证码',
-      hintText: '请输入6位验证码',
+      labelText: t('auth.verification_code'),
+      hintText: tf('common.field_required', {'field': t('auth.verification_code')}),
       prefixIcon: Icons.verified_user_outlined,
       keyboardType: TextInputType.number,
       maxLength: 6,
       textInputAction: TextInputAction.next,
-      validator: (value) {
-        if (value == null || value.isEmpty) {
-          return '请输入验证码';
-        }
-        if (value.length != 6) {
-          return '请输入6位验证码';
-        }
-        return null;
+      validator: (v) {
+        final key = Validators.smsCode()(v);
+        return key == null ? null : t(key);
       },
     );
   }
@@ -169,19 +158,14 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget _buildPasswordField() {
     return XiuxianTextField(
       controller: _passwordController,
-      labelText: '密码',
-      hintText: '请输入密码（至少6位）',
+      labelText: t('auth.password'),
+      hintText: tf('common.field_required', {'field': t('auth.password')}),
       prefixIcon: Icons.lock_outline,
       obscureText: true,
       textInputAction: TextInputAction.next,
-      validator: (value) {
-        if (value == null || value.isEmpty) {
-          return '请输入密码';
-        }
-        if (value.length < 6) {
-          return '密码长度至少6位';
-        }
-        return null;
+      validator: (v) {
+        final key = Validators.password()(v);
+        return key == null ? null : t(key);
       },
     );
   }
@@ -189,19 +173,14 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget _buildConfirmPasswordField() {
     return XiuxianTextField(
       controller: _confirmPasswordController,
-      labelText: '确认密码',
-      hintText: '请再次输入密码',
+      labelText: tf('common.confirm_field', {'field': t('auth.password')}),
+      hintText: tf('common.field_required', {'field': t('auth.password')}),
       prefixIcon: Icons.lock_outline,
       obscureText: true,
       textInputAction: TextInputAction.next,
-      validator: (value) {
-        if (value == null || value.isEmpty) {
-          return '请再次输入密码';
-        }
-        if (value != _passwordController.text) {
-          return '两次输入的密码不一致';
-        }
-        return null;
+      validator: (v) {
+        final key = Validators.confirm(other: () => _passwordController.text)(v);
+        return key == null ? null : t(key);
       },
     );
   }
@@ -209,18 +188,22 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget _buildNicknameField() {
     return XiuxianTextField(
       controller: _nicknameController,
-      labelText: '昵称（选填）',
-      hintText: '请输入昵称',
+      labelText: t('auth.nickname'),
+      hintText: tf('common.field_required', {'field': t('auth.nickname')}),
       prefixIcon: Icons.person_outline,
       maxLength: 20,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _handleRegister(),
+      validator: (v) {
+        final key = Validators.nickname()(v);
+        return key == null ? null : t(key);
+      },
     );
   }
 
   Widget _buildRegisterButton(bool isLoading) {
     return XiuxianPrimaryButton(
-      text: '注册',
+      text: t('auth.register'),
       isLoading: isLoading,
       onPressed: _handleRegister,
     );
@@ -231,14 +214,14 @@ class _RegisterPageState extends State<RegisterPage> {
       TextSpan(
         style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
         children: [
-          const TextSpan(text: '注册即表示同意'),
+           TextSpan(text: t('auth.register_agreement')),
           TextSpan(
-            text: '《用户协议》',
+            text: '《${t('settings.user_agreement')}》',
             style: TextStyle(color: Theme.of(context).primaryColor),
           ),
           const TextSpan(text: '和'),
           TextSpan(
-            text: '《隐私政策》',
+            text: '《${t('settings.privacy_policy')}》',
             style: TextStyle(color: Theme.of(context).primaryColor),
           ),
         ],
@@ -271,17 +254,25 @@ class _RegisterPageState extends State<RegisterPage> {
 
   void _handleStateChange(BuildContext context, AuthState state) {
     if (state is SmsCodeSent) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('验证码已发送')),
-      );
+      // 验证码发送成功后启动倒计时（即使 onPressed 路径已经触发也保证一致性）
+      _smsButtonKey.currentState?.startCountdown();
+      AppSnackbar.success(context, t('auth.send_success'));
     }
 
     if (state is RegisterSuccess) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('注册成功')),
-      );
-      // 注册成功后自动导航到首页
-      // 由 main.dart 中的 BlocBuilder 处理
+      AppSnackbar.success(context, t('auth.register_success'));
+      // AuthBloc 会自动 emit AuthAuthenticated 触发 GoRouter 跳转
+      // 兜底：显式导航到首页以防路由未及时响应
+      Future.microtask(() {
+        if (mounted) {
+          try {
+            // ignore: use_build_context_synchronously
+            GoRouter.of(context).go('/');
+          } catch (_) {
+            // 若路由不可用则忽略，Bloc 状态会触发 redirect
+          }
+        }
+      });
     }
   }
 }

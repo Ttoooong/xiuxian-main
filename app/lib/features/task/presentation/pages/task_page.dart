@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/loading_view.dart';
+import '../../../../core/widgets/app_snackbar.dart';
 import '../../data/models/task_model.dart';
+import '../../../achievement/data/models/user_achievement.dart';
+import '../../../achievement/data/services/achievement_api_service.dart';
 import '../../data/services/task_api_service.dart';
+import '../../../../l10n/translations.dart';
+
 
 class TaskPage extends StatefulWidget {
   const TaskPage({super.key});
@@ -14,6 +20,7 @@ class TaskPage extends StatefulWidget {
 class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final _taskApi = GetIt.instance<TaskApiService>();
+  final _achievementApi = GetIt.instance<AchievementApiService>();
   List<GameTask> _dailyTasks = [];
   List<GameTask> _weeklyTasks = [];
   List<GameTask> _monthlyTasks = [];
@@ -40,7 +47,7 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
         _taskApi.getDailyTasks(),
         _taskApi.getWeeklyTasks(),
         _taskApi.getMonthlyTasks(),
-        _taskApi.getUserAchievements(),
+        _achievementApi.getMyAchievements(),
       ]);
       if (mounted) {
         setState(() {
@@ -60,25 +67,25 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('任务与成就'),
+        title: Text('${t('task.title')} 与 ${t('achievement.title')}'),
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [
+          tabs:  [
             Tab(text: '每日', icon: Icon(Icons.today)),
-            Tab(text: '每周', icon: Icon(Icons.calendar_week)),
+            Tab(text: '每周', icon: Icon(Icons.calendar_today)),
             Tab(text: '每月', icon: Icon(Icons.calendar_month)),
-            Tab(text: '成就', icon: Icon(Icons.emoji_events)),
+            Tab(text: t('achievement.title'), icon: Icon(Icons.emoji_events)),
           ],
         ),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const LoadingView.spinner()
           : TabBarView(
               controller: _tabController,
               children: [
-                _buildTaskList(_dailyTasks, '今日暂无任务', AppTheme.primaryColor),
-                _buildTaskList(_weeklyTasks, '本周暂无任务', Colors.indigo),
-                _buildTaskList(_monthlyTasks, '本月暂无任务', Colors.teal),
+                _buildTaskList(_dailyTasks, '今日暂无${t('task.title')}', AppTheme.primaryColor),
+                _buildTaskList(_weeklyTasks, '${t('time.this_week')} 暂无${t('task.title')}', Colors.indigo),
+                _buildTaskList(_monthlyTasks, '${t('time.this_month')} 暂无${t('task.title')}', Colors.teal),
                 _buildAchievements(),
               ],
             ),
@@ -117,7 +124,7 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _buildSummaryItem('完成', '$completedCount/${tasks.length}', Icons.check_circle, Colors.green),
+                  _buildSummaryItem(t('common.done'), '$completedCount/${tasks.length}', Icons.check_circle, Colors.green),
                   _buildSummaryItem('已领', '$claimedCount/${tasks.length}', Icons.card_giftcard, Colors.amber[700]!),
                 ],
               ),
@@ -205,7 +212,7 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
                       backgroundColor: Colors.amber[700],
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                     ),
-                    child: const Text('领取', style: TextStyle(fontSize: 13)),
+                    child: Text(t('task.claim'), style: TextStyle(fontSize: 13)),
                   )
                 else if (task.isClaimed)
                   Container(
@@ -214,7 +221,7 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
                       color: Colors.grey[200],
                       borderRadius: BorderRadius.circular(16),
                     ),
-                    child: const Text('已领取', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    child: Text('已${t('task.claim')}', style: TextStyle(color: Colors.grey, fontSize: 12)),
                   ),
               ],
             ),
@@ -275,7 +282,7 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
           children: [
             Icon(Icons.emoji_events_outlined, size: 80, color: Colors.grey[400]),
             const SizedBox(height: 16),
-            Text('暂无成就', style: TextStyle(color: Colors.grey[600], fontSize: 16)),
+            Text('暂无${t('achievement.title')}', style: TextStyle(color: Colors.grey[600], fontSize: 16)),
           ],
         ),
       );
@@ -373,13 +380,13 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
               ElevatedButton(
                 onPressed: () => _claimAchievement(ach),
                 style: ElevatedButton.styleFrom(backgroundColor: Colors.purple),
-                child: const Text('领取', style: TextStyle(fontSize: 12)),
+                child: Text(t('task.claim'), style: TextStyle(fontSize: 12)),
               ),
             if (ach.claimed)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(color: Colors.grey[200], borderRadius: BorderRadius.circular(12)),
-                child: const Text('已领', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                child: Text('已领', style: TextStyle(color: Colors.grey, fontSize: 11)),
               ),
           ],
         ),
@@ -451,46 +458,34 @@ class _TaskPageState extends State<TaskPage> with SingleTickerProviderStateMixin
       if (result['code'] == 0 && mounted) {
         final reward = result['data']?['reward'];
         final msg = <String>[];
-        if (reward?['copper'] > 0) msg.add('${reward['copper']}铜钱');
-        if (reward?['silver'] > 0) msg.add('${reward['silver']}银两');
-        if (reward?['gold'] > 0) msg.add('${reward['gold']}金锭');
-        if (reward?['qi'] > 0) msg.add('${reward['qi']}真气');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('领取成功！${msg.join(" ")}'), backgroundColor: Colors.green),
-        );
+        if (reward?['copper'] > 0) msg.add('${reward['copper']}${t('common.copper')}');
+        if (reward?['silver'] > 0) msg.add('${reward['silver']}${t('common.silver')}');
+        if (reward?['gold'] > 0) msg.add('${reward['gold']}${t('common.gold')}');
+        if (reward?['qi'] > 0) msg.add('${reward['qi']}${t('common.qi')}');
+        AppSnackbar.success(context, '${t('task.claim')}成功！${msg.join(" ")}');
         _loadData();
       } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result['message'] ?? '领取失败'), backgroundColor: Colors.red),
-        );
+        AppSnackbar.error(context, result['message'] ?? '${t('task.claim')}失败');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('网络错误'), backgroundColor: Colors.red),
-        );
+        AppSnackbar.error(context, '网络错误');
       }
     }
   }
 
   Future<void> _claimAchievement(UserAchievement ach) async {
     try {
-      final result = await _taskApi.claimAchievementReward(ach.achievementId);
+      final result = await _achievementApi.claimReward(ach.achievementId);
       if (result['code'] == 0 && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('成就奖励已领取！'), backgroundColor: Colors.green),
-        );
+        AppSnackbar.success(context, '${t('achievement.title')}奖励已${t('task.claim')}！');
         _loadData();
       } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result['message'] ?? '领取失败'), backgroundColor: Colors.red),
-        );
+        AppSnackbar.error(context, result['message'] ?? '${t('task.claim')}失败');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('网络错误'), backgroundColor: Colors.red),
-        );
+        AppSnackbar.error(context, '网络错误');
       }
     }
   }

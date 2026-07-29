@@ -5,6 +5,7 @@ import { setupWebSocket, shutdownWebSocket } from './ws/chat.ws';
 import { logger } from './utils/logger';
 import { saveDatabase } from './models/database';
 import { leaderboardService } from './services/leaderboard.service';
+import { sensitiveWordFilter } from './utils/sensitive-filter';
 
 async function main() {
   const app = await createApp();
@@ -28,6 +29,7 @@ async function main() {
     try {
       shutdownWebSocket(wss);
       leaderboardService.destroy();
+      sensitiveWordFilter.stopWatching();
       saveDatabase();
       logger.info('Database saved');
 

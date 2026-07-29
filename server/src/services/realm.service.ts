@@ -3,7 +3,7 @@ import { userRepository, UserCultivation } from '../models/user.repository';
 import { RealmLevel, REALM_NAMES } from '../types';
 import { NotFoundError, ForbiddenError, ConflictError } from '../utils/errors';
 import { pillService } from './pill.service';
-import db, { withTransactionSync } from '../models/database';
+import { withTransaction } from '../models/database';
 
 export interface BreakthroughStatus {
   canBreakthrough: boolean;
@@ -48,8 +48,8 @@ export interface CompleteBreakthroughResult {
 
 export class RealmService {
   // 获取突破状态
-  getBreakthroughStatus(userId: string): BreakthroughStatus {
-    const cultivation = userRepository.getCultivation(userId);
+  async getBreakthroughStatus(userId: string): Promise<BreakthroughStatus> {
+    const cultivation = await userRepository.getCultivation(userId);
     if (!cultivation) {
       throw new NotFoundError('用户修仙数据不存在');
     }
@@ -57,7 +57,6 @@ export class RealmService {
     const currentLevel = cultivation.realm_level;
     const nextLevel = currentLevel + 1;
 
-    // 检查是否已达最高境界
     if (nextLevel > RealmLevel.XIAN) {
       return {
         canBreakthrough: false,
@@ -77,19 +76,16 @@ export class RealmService {
       };
     }
 
-    // 检查真气是否足够
     const qiSufficient = cultivation.total_qi >= nextConfig.qiRequired;
-
-    // 检查是否有进行中的突破任务
-    const activeTask = breakthroughRepository.findActiveByUser(userId);
+    const activeTask = await breakthroughRepository.findActiveByUser(userId);
 
     const status: BreakthroughStatus = {
       canBreakthrough: qiSufficient && !activeTask,
       currentRealm: { level: currentLevel, name: REALM_NAMES[currentLevel] || '未知' },
-      targetRealm: { 
-        level: nextLevel, 
-        name: REALM_NAMES[nextLevel] || '未知', 
-        qiRequired: nextConfig.qiRequired 
+      targetRealm: {
+        level: nextLevel,
+        name: REALM_NAMES[nextLevel] || '未知',
+        qiRequired: nextConfig.qiRequired
       },
     };
 
@@ -109,8 +105,8 @@ export class RealmService {
   }
 
   // 开始突破任务
-  startBreakthrough(userId: string): StartBreakthroughResult {
-    const cultivation = userRepository.getCultivation(userId);
+  async startBreakthrough(userId: string): Promise<StartBreakthroughResult> {
+    const cultivation = await userRepository.getCultivation(userId);
     if (!cultivation) {
       throw new NotFoundError('用户修仙数据不存在');
     }
@@ -118,7 +114,6 @@ export class RealmService {
     const currentLevel = cultivation.realm_level;
     const nextLevel = currentLevel + 1;
 
-    // 检查是否已达最高境界
     if (nextLevel > RealmLevel.XIAN) {
       return { success: false, message: '已达最高境界，无法继续突破' };
     }
@@ -128,16 +123,14 @@ export class RealmService {
       return { success: false, message: '下一境界配置不存在' };
     }
 
-    // 检查真气是否足够
     if (cultivation.total_qi < nextConfig.qiRequired) {
-      return { 
-        success: false, 
-        message: `真气不足，需要${nextConfig.qiRequired}真气，当前${cultivation.total_qi}真气` 
+      return {
+        success: false,
+        message: `真气不足，需要${nextConfig.qiRequired}真气，当前${cultivation.total_qi}真气`
       };
     }
 
-    // 检查是否有进行中的突破任务
-    const activeTask = breakthroughRepository.findActiveByUser(userId);
+    const activeTask = await breakthroughRepository.findActiveByUser(userId);
     if (activeTask) {
       return {
         success: false,
@@ -145,26 +138,29 @@ export class RealmService {
       };
     }
 
-    // 原子操作：创建突破任务 + 扣除真气（防止并发重复创建）
-    const { hasEffect, easeRate } = pillService.hasBreakthroughEase(userId);
+    const { hasEffect, easeRate } = await pillService.hasBreakthroughEase(userId);
     let task: any;
-    withTransactionSync(() => {
-      // 再次检查（事务内防并发）
-      const activeInTx = breakthroughRepository.findActiveByUser(userId);
+    await withTransaction(async (tx) => {
+      const activeInTx = await breakthroughRepository.findActiveByUser(userId, tx);
       if (activeInTx) {
         throw new ConflictError('已有进行中的突破任务');
       }
 
       task = hasEffect
-        ? breakthroughRepository.createWithEase(userId, nextLevel, easeRate)
-        : breakthroughRepository.create(userId, nextLevel);
+        ? await breakthroughRepository.createWithEase(userId, nextLevel, easeRate)
+        : await breakthroughRepository.create(userId, nextLevel);
 
-      // 只从 total_qi 扣除，current_qi 按实际扣除量减少
       const qiDeducted = Math.min(nextConfig.qiRequired, cultivation.total_qi);
-      userRepository.updateCultivation(userId, {
-        total_qi: Math.max(0, cultivation.total_qi - qiDeducted),
-        current_qi: Math.max(0, cultivation.current_qi - qiDeducted),
-      });
+      await tx.run(
+        `UPDATE user_cultivation
+         SET total_qi = ?, current_qi = ?
+         WHERE user_id = ?`,
+        [
+          Math.max(0, cultivation.total_qi - qiDeducted),
+          Math.max(0, cultivation.current_qi - qiDeducted),
+          userId,
+        ]
+      );
     });
 
     return {
@@ -185,13 +181,13 @@ export class RealmService {
   }
 
   // 完成突破
-  completeBreakthrough(userId: string, taskId: string): CompleteBreakthroughResult {
-    const cultivation = userRepository.getCultivation(userId);
+  async completeBreakthrough(userId: string, taskId: string): Promise<CompleteBreakthroughResult> {
+    const cultivation = await userRepository.getCultivation(userId);
     if (!cultivation) {
       throw new NotFoundError('用户修仙数据不存在');
     }
 
-    const task = breakthroughRepository.findById(taskId);
+    const task = await breakthroughRepository.findById(taskId);
     if (!task) {
       throw new NotFoundError('突破任务不存在');
     }
@@ -204,28 +200,29 @@ export class RealmService {
       throw new ConflictError('任务状态异常');
     }
 
-    // 检查任务是否完成
     if (!breakthroughRepository.isTaskCompleted(task)) {
       const progress = breakthroughRepository.getProgress(task);
-      return { 
-        success: false, 
+      return {
+        success: false,
         newRealm: { level: cultivation.realm_level, name: cultivation.realm_name },
-        message: `突破任务未完成，当前进度：${progress.overall.toFixed(1)}%` 
+        message: `突破任务未完成，当前进度：${progress.overall.toFixed(1)}%`
       };
     }
 
-    // 完成突破（使用事务确保原子性）
     const newRealmLevel = task.target_realm;
     const newRealmName = REALM_NAMES[newRealmLevel] || '未知';
 
-    withTransactionSync(() => {
-      const { success } = breakthroughRepository.complete(taskId);
+    await withTransaction(async (tx) => {
+      const { success } = await breakthroughRepository.complete(taskId);
       if (!success) {
         throw new ConflictError('任务状态异常，可能已被完成');
       }
-      // 使用原子 SQL 递增，避免读取旧值
-      db.prepare('UPDATE user_cultivation SET realm_level = ?, realm_name = ?, breakthrough_count = breakthrough_count + 1, updated_at = ? WHERE user_id = ?')
-        .run(newRealmLevel, newRealmName, new Date().toISOString(), userId);
+      await tx.run(
+        `UPDATE user_cultivation
+         SET realm_level = ?, realm_name = ?, breakthrough_count = breakthrough_count + 1, updated_at = ?
+         WHERE user_id = ?`,
+        [newRealmLevel, newRealmName, new Date().toISOString(), userId]
+      );
     });
 
     return {
@@ -261,8 +258,8 @@ export class RealmService {
   }
 
   // 获取用户境界信息
-  getUserRealm(userId: string): UserCultivation {
-    const cultivation = userRepository.getCultivation(userId);
+  async getUserRealm(userId: string): Promise<UserCultivation> {
+    const cultivation = await userRepository.getCultivation(userId);
     if (!cultivation) {
       throw new NotFoundError('用户修仙数据不存在');
     }

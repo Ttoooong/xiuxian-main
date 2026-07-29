@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/visual/visual.dart';
 import '../../data/services/pill_api_service.dart';
+import '../../../../l10n/translations.dart';
+
 
 /// 灵丹页面
 class PillPage extends StatefulWidget {
@@ -42,11 +45,34 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
     });
 
     try {
+      // 并行加载，失败时回退空列表并记录错误以便 UI 提示
+      Object? firstError;
       final results = await Future.wait([
-        _pillApi.getPillShop().catchError((e) => <Pill>[]),
-        _pillApi.getMyPills().catchError((e) => <UserPill>[]),
-        _pillApi.getActiveEffects().catchError((e) => <PillEffect>[]),
+        _pillApi.getPillShop()
+            .then<List<Pill>>((v) => v)
+            .catchError((e) {
+              firstError ??= e;
+              return <Pill>[];
+            }),
+        _pillApi.getMyPills()
+            .then<List<UserPill>>((v) => v)
+            .catchError((e) {
+              firstError ??= e;
+              return <UserPill>[];
+            }),
+        _pillApi.getActiveEffects()
+            .then<List<PillEffect>>((v) => v)
+            .catchError((e) {
+              firstError ??= e;
+              return <PillEffect>[];
+            }),
       ]);
+
+      if (firstError != null && mounted) {
+        setState(() {
+          _error = '部分数据加载失败：${firstError.toString()}';
+        });
+      }
 
       setState(() {
         _shopPills = results[0] as List<Pill>;
@@ -66,12 +92,12 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('灵丹'),
+        title: Text('灵丹'),
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [
+          tabs:  [
             Tab(text: '商店'),
-            Tab(text: '我的'),
+            Tab(text: t('home.tab_profile')),
             Tab(text: '生效中'),
           ],
         ),
@@ -94,13 +120,15 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
     }
 
     if (_shopPills.isEmpty) {
-      return const Center(child: Text('暂无灵丹'));
+      return  Center(child: Text('暂无灵丹'));
     }
 
     return RefreshIndicator(
       onRefresh: _loadData,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
+        // ignore: deprecated_member_use
+        cacheExtent: 200,
         itemCount: _shopPills.length,
         itemBuilder: (context, index) {
           final pill = _shopPills[index];
@@ -117,27 +145,11 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
-            // 灵丹图标
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    _getPillColor(pill.effectType),
-                    _getPillColor(pill.effectType).withValues(alpha:0.7),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Center(
-                child: Text(
-                  pill.icon ?? '💊',
-                  style: const TextStyle(fontSize: 28),
-                ),
-              ),
+            // Plan 4: procedural pill orb (custom painter, animated glow).
+            PillIconWidget(
+              effectType: pill.effectType,
+              level: 1,
+              size: 60,
             ),
             const SizedBox(width: 16),
             // 灵丹信息
@@ -192,7 +204,7 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                   ),
-                  child: const Text('购买'),
+                  child: Text(t('pill.buy')),
                 ),
               ],
             ),
@@ -219,7 +231,7 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
             const SizedBox(height: 8),
             ElevatedButton(
               onPressed: () => _tabController.animateTo(0),
-              child: const Text('去商店看看'),
+              child: Text('去商店看看'),
             ),
           ],
         ),
@@ -230,6 +242,8 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
       onRefresh: _loadData,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
+        // ignore: deprecated_member_use
+        cacheExtent: 200,
         itemCount: _myPills.length,
         itemBuilder: (context, index) {
           final userPill = _myPills[index];
@@ -303,7 +317,7 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
                 style: ElevatedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 ),
-                child: const Text('使用'),
+                child: Text('使用'),
               ),
           ],
         ),
@@ -326,8 +340,8 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
             const SizedBox(height: 16),
             Text('暂无生效中的灵丹', style: TextStyle(color: Colors.grey.shade600)),
             const SizedBox(height: 8),
-            const Text(
-              '购买并使用灵丹后可获得效果',
+            Text(
+              '${t('pill.buy')} 并使用灵丹后可获得效果',
               style: TextStyle(color: Colors.grey, fontSize: 12),
             ),
           ],
@@ -339,6 +353,8 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
       onRefresh: _loadData,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
+        // ignore: deprecated_member_use
+        cacheExtent: 200,
         itemCount: _activeEffects.length,
         itemBuilder: (context, index) {
           final effect = _activeEffects[index];
@@ -396,7 +412,7 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
                     fontSize: 18,
                   ),
                 ),
-                const Text('剩余', style: TextStyle(fontSize: 10, color: Colors.grey)),
+                Text('剩余', style: TextStyle(fontSize: 10, color: Colors.grey)),
               ],
             ),
           ],
@@ -427,14 +443,14 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
       await _pillApi.buyPill(pill.id);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('购买 ${pill.name} 成功!')),
+          SnackBar(content: Text('${t('pill.buy')} ${pill.name} 成功!')),
         );
         _loadData();
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('购买丹药失败，请重试')),
+          SnackBar(content: Text('${t('pill.buy')} ${t('pill.title')} 失败，请 ${t('common.retry')}')),
         );
       }
     }
@@ -445,14 +461,14 @@ class _PillPageState extends State<PillPage> with SingleTickerProviderStateMixin
       await _pillApi.usePill(pillId);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('使用成功!')),
+          SnackBar(content: Text('使用成功!')),
         );
         _loadData();
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('使用丹药失败，请重试')),
+          SnackBar(content: Text('使用 ${t('pill.title')} 失败，请 ${t('common.retry')}')),
         );
       }
     }

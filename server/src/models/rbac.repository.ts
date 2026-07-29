@@ -16,136 +16,143 @@ export interface Permission {
 }
 
 export class RbacRepository {
-  getRoles(userId: string): Role[] {
-    const stmt = db.prepare(`
-      SELECT r.* FROM roles r
-      JOIN user_roles ur ON r.id = ur.role_id
-      WHERE ur.user_id = ?
-    `);
-    return stmt.all(userId) as Role[];
+  async getRoles(userId: string): Promise<Role[]> {
+    return await db.all(
+      `SELECT r.* FROM roles r
+       JOIN user_roles ur ON r.id = ur.role_id
+       WHERE ur.user_id = ?`,
+      [userId]
+    ) as Role[];
   }
 
-  getPermissions(userId: string): Permission[] {
-    const stmt = db.prepare(`
-      SELECT DISTINCT p.* FROM permissions p
-      JOIN role_permissions rp ON p.id = rp.permission_id
-      JOIN user_roles ur ON rp.role_id = ur.role_id
-      WHERE ur.user_id = ?
-    `);
-    return stmt.all(userId) as Permission[];
+  async getPermissions(userId: string): Promise<Permission[]> {
+    return await db.all(
+      `SELECT DISTINCT p.* FROM permissions p
+       JOIN role_permissions rp ON p.id = rp.permission_id
+       JOIN user_roles ur ON rp.role_id = ur.role_id
+       WHERE ur.user_id = ?`,
+      [userId]
+    ) as Permission[];
   }
 
-  hasPermission(userId: string, permission: string): boolean {
-    const stmt = db.prepare(`
-      SELECT 1 FROM permissions p
-      JOIN role_permissions rp ON p.id = rp.permission_id
-      JOIN user_roles ur ON rp.role_id = ur.role_id
-      WHERE ur.user_id = ? AND p.name = ?
-      LIMIT 1
-    `);
-    const result = stmt.get(userId, permission);
+  async hasPermission(userId: string, permission: string): Promise<boolean> {
+    const result = await db.get(
+      `SELECT 1 FROM permissions p
+       JOIN role_permissions rp ON p.id = rp.permission_id
+       JOIN user_roles ur ON rp.role_id = ur.role_id
+       WHERE ur.user_id = ? AND p.name = ?
+       LIMIT 1`,
+      [userId, permission]
+    );
     return result !== null;
   }
 
-  hasRole(userId: string, roleName: string): boolean {
-    const stmt = db.prepare(`
-      SELECT 1 FROM roles r
-      JOIN user_roles ur ON r.id = ur.role_id
-      WHERE ur.user_id = ? AND r.name = ?
-      LIMIT 1
-    `);
-    const result = stmt.get(userId, roleName);
+  async hasRole(userId: string, roleName: string): Promise<boolean> {
+    const result = await db.get(
+      `SELECT 1 FROM roles r
+       JOIN user_roles ur ON r.id = ur.role_id
+       WHERE ur.user_id = ? AND r.name = ?
+       LIMIT 1`,
+      [userId, roleName]
+    );
     return result !== null;
   }
 
-  assignRole(userId: string, roleId: string): void {
-    const existing = db.prepare('SELECT 1 FROM user_roles WHERE user_id = ? AND role_id = ?').get(userId, roleId);
+  async assignRole(userId: string, roleId: string): Promise<void> {
+    const existing = await db.get(
+      'SELECT 1 FROM user_roles WHERE user_id = ? AND role_id = ?',
+      [userId, roleId]
+    );
     if (!existing) {
-      db.prepare('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)').run(userId, roleId);
+      await db.run(
+        'INSERT IGNORE INTO user_roles (user_id, role_id) VALUES (?, ?)',
+        [userId, roleId]
+      );
     }
   }
 
-  removeRole(userId: string, roleId: string): void {
-    db.prepare('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?').run(userId, roleId);
+  async removeRole(userId: string, roleId: string): Promise<void> {
+    await db.run('DELETE FROM user_roles WHERE user_id = ? AND role_id = ?', [userId, roleId]);
   }
 
-  createRole(name: string, description?: string): Role {
+  async createRole(name: string, description?: string): Promise<Role> {
     const id = uuidv4();
     const now = new Date().toISOString();
-    db.prepare('INSERT INTO roles (id, name, description, created_at) VALUES (?, ?, ?, ?)')
-      .run(id, name, description || null, now);
-
-    const stmt = db.prepare('SELECT * FROM roles WHERE id = ?');
-    return stmt.get(id) as Role;
+    await db.run(
+      'INSERT INTO roles (id, name, description, created_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = name',
+      [id, name, description || null, now]
+    );
+    return (await db.get('SELECT * FROM roles WHERE id = ?', [id])) as Role;
   }
 
-  createPermission(name: string, description?: string): Permission {
+  async createPermission(name: string, description?: string): Promise<Permission> {
     const id = uuidv4();
     const now = new Date().toISOString();
-    db.prepare('INSERT INTO permissions (id, name, description, created_at) VALUES (?, ?, ?, ?)')
-      .run(id, name, description || null, now);
-
-    const stmt = db.prepare('SELECT * FROM permissions WHERE id = ?');
-    return stmt.get(id) as Permission;
+    await db.run(
+      'INSERT INTO permissions (id, name, description, created_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = name',
+      [id, name, description || null, now]
+    );
+    return (await db.get('SELECT * FROM permissions WHERE id = ?', [id])) as Permission;
   }
 
-  grantPermission(roleId: string, permissionId: string): void {
-    const existing = db.prepare('SELECT 1 FROM role_permissions WHERE role_id = ? AND permission_id = ?')
-      .get(roleId, permissionId);
+  async grantPermission(roleId: string, permissionId: string): Promise<void> {
+    const existing = await db.get(
+      'SELECT 1 FROM role_permissions WHERE role_id = ? AND permission_id = ?',
+      [roleId, permissionId]
+    );
     if (!existing) {
-      db.prepare('INSERT INTO role_permissions (role_id, permission_id) VALUES (?, ?)')
-        .run(roleId, permissionId);
+      await db.run(
+        'INSERT IGNORE INTO role_permissions (role_id, permission_id) VALUES (?, ?)',
+        [roleId, permissionId]
+      );
     }
   }
 
-  revokePermission(roleId: string, permissionId: string): void {
-    db.prepare('DELETE FROM role_permissions WHERE role_id = ? AND permission_id = ?')
-      .run(roleId, permissionId);
+  async revokePermission(roleId: string, permissionId: string): Promise<void> {
+    await db.run('DELETE FROM role_permissions WHERE role_id = ? AND permission_id = ?', [roleId, permissionId]);
   }
 
-  getAllRoles(): Role[] {
-    const stmt = db.prepare('SELECT * FROM roles ORDER BY name');
-    return stmt.all() as Role[];
+  async getAllRoles(): Promise<Role[]> {
+    return await db.all('SELECT * FROM roles ORDER BY name') as Role[];
   }
 
-  getAllPermissions(): Permission[] {
-    const stmt = db.prepare('SELECT * FROM permissions ORDER BY name');
-    return stmt.all() as Permission[];
+  async getAllPermissions(): Promise<Permission[]> {
+    return await db.all('SELECT * FROM permissions ORDER BY name') as Permission[];
   }
 
-  getRolePermissions(roleId: string): Permission[] {
-    const stmt = db.prepare(`
-      SELECT p.* FROM permissions p
-      JOIN role_permissions rp ON p.id = rp.permission_id
-      WHERE rp.role_id = ?
-    `);
-    return stmt.all(roleId) as Permission[];
+  async getRolePermissions(roleId: string): Promise<Permission[]> {
+    return await db.all(
+      `SELECT p.* FROM permissions p
+       JOIN role_permissions rp ON p.id = rp.permission_id
+       WHERE rp.role_id = ?`,
+      [roleId]
+    ) as Permission[];
   }
 
-  initDefaultRoles(): void {
-    const existingRoles = this.getAllRoles();
+  async initDefaultRoles(): Promise<void> {
+    const existingRoles = await this.getAllRoles();
     if (existingRoles.length > 0) return;
 
-    const adminRole = this.createRole('admin', '管理员');
-    const userRole = this.createRole('user', '普通用户');
-    const vipRole = this.createRole('vip', 'VIP会员');
+    const adminRole = await this.createRole('admin', '管理员');
+    const userRole = await this.createRole('user', '普通用户');
+    const vipRole = await this.createRole('vip', 'VIP会员');
 
-    const readPerm = this.createPermission('user:read', '读取用户信息');
-    const writePerm = this.createPermission('user:write', '修改用户信息');
-    const deletePerm = this.createPermission('user:delete', '删除用户');
-    const adminPerm = this.createPermission('admin:all', '管理员所有权限');
-    const vipPerm = this.createPermission('vip:content', 'VIP专属内容');
+    const readPerm = await this.createPermission('user:read', '读取用户信息');
+    const writePerm = await this.createPermission('user:write', '修改用户信息');
+    const deletePerm = await this.createPermission('user:delete', '删除用户');
+    const adminPerm = await this.createPermission('admin:all', '管理员所有权限');
+    const vipPerm = await this.createPermission('vip:content', 'VIP专属内容');
 
-    this.grantPermission(userRole.id, readPerm.id);
-    this.grantPermission(userRole.id, writePerm.id);
-    this.grantPermission(vipRole.id, readPerm.id);
-    this.grantPermission(vipRole.id, writePerm.id);
-    this.grantPermission(vipRole.id, vipPerm.id);
-    this.grantPermission(adminRole.id, readPerm.id);
-    this.grantPermission(adminRole.id, writePerm.id);
-    this.grantPermission(adminRole.id, deletePerm.id);
-    this.grantPermission(adminRole.id, adminPerm.id);
-    this.grantPermission(adminRole.id, vipPerm.id);
+    await this.grantPermission(userRole.id, readPerm.id);
+    await this.grantPermission(userRole.id, writePerm.id);
+    await this.grantPermission(vipRole.id, readPerm.id);
+    await this.grantPermission(vipRole.id, writePerm.id);
+    await this.grantPermission(vipRole.id, vipPerm.id);
+    await this.grantPermission(adminRole.id, readPerm.id);
+    await this.grantPermission(adminRole.id, writePerm.id);
+    await this.grantPermission(adminRole.id, deletePerm.id);
+    await this.grantPermission(adminRole.id, adminPerm.id);
+    await this.grantPermission(adminRole.id, vipPerm.id);
   }
 }
 

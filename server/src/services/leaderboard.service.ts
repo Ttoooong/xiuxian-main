@@ -3,6 +3,7 @@ import { userRepository } from '../models/user.repository';
 import { dailyQiRepository } from '../models/daily-qi.repository';
 import { LeaderboardType } from '../types';
 import { ValidationError } from '../utils/errors';
+import { config } from '../config';
 
 export interface LeaderboardEntry {
   rank: number;
@@ -34,9 +35,10 @@ interface CacheEntry {
 export class LeaderboardService {
   private cache: Map<string, CacheEntry> = new Map();
   private readonly DEFAULT_TTL = 60 * 1000;
-  private readonly DAILY_TTL = 5 * 60 * 1000;
-  private readonly WEEKLY_TTL = 30 * 60 * 1000;
+  private readonly DAILY_TTL = 60 * 1000;
+  private readonly WEEKLY_TTL = 5 * 60 * 1000;
   private readonly MONTHLY_TTL = 60 * 60 * 1000;
+  private readonly XIAN_TTL = 5 * 60 * 1000;
   private readonly MAX_CACHE_SIZE = 100;
   private cleanupInterval: ReturnType<typeof setInterval> | null = null;
 
@@ -44,7 +46,6 @@ export class LeaderboardService {
     this.cleanupInterval = setInterval(() => this.cleanExpiredCache(), 60000);
   }
 
-  // 清理资源，停止定时器
   destroy(): void {
     if (this.cleanupInterval) {
       clearInterval(this.cleanupInterval);
@@ -62,9 +63,8 @@ export class LeaderboardService {
         removed++;
       }
     }
-    
+
     if (this.cache.size > this.MAX_CACHE_SIZE) {
-      // 保留最晚过期的条目，删除最早过期的
       const entries = Array.from(this.cache.entries())
         .sort((a, b) => b[1].expireAt - a[1].expireAt)
         .slice(this.MAX_CACHE_SIZE);
@@ -92,6 +92,8 @@ export class LeaderboardService {
         return this.WEEKLY_TTL;
       case LeaderboardType.MONTHLY:
         return this.MONTHLY_TTL;
+      case LeaderboardType.XIAN:
+        return this.XIAN_TTL;
       default:
         return this.DEFAULT_TTL;
     }
@@ -133,13 +135,14 @@ export class LeaderboardService {
     }
     keysToDelete.forEach(key => this.cache.delete(key));
   }
+
   // 获取仙榜（综合排行榜）
-  getXianLeaderboard(limit: number = 100, offset: number = 0): LeaderboardResult {
+  async getXianLeaderboard(limit: number = config.leaderboard.limit, offset: number = 0): Promise<LeaderboardResult> {
     const cacheKey = this.getCacheKey(LeaderboardType.XIAN, { limit, offset });
     const cached = this.getFromCache(cacheKey);
     if (cached) return cached;
 
-    const stmt = db.prepare(`
+    const entries = (await db.all(`
       SELECT
         u.id as user_id,
         u.username,
@@ -153,14 +156,12 @@ export class LeaderboardService {
       WHERE u.status = 1
       ORDER BY uc.realm_level DESC, uc.total_qi DESC
       LIMIT ? OFFSET ?
-    `);
+    `, [limit, offset])) as Omit<LeaderboardEntry, 'rank'>[];
 
-    const countStmt = db.prepare(`
+    const countRow = (await db.get(`
       SELECT COUNT(*) as total FROM users WHERE status = 1
-    `);
-
-    const entries = stmt.all(limit, offset) as Omit<LeaderboardEntry, 'rank'>[];
-    const total = (countStmt.get() as { total: number }).total;
+    `)) as { total: number } | undefined;
+    const total = countRow?.total ?? 0;
 
     const result: LeaderboardResult = {
       type: LeaderboardType.XIAN,
@@ -176,13 +177,13 @@ export class LeaderboardService {
   }
 
   // 获取日行榜
-  getDailyLeaderboard(date?: string, limit: number = 100, offset: number = 0): LeaderboardResult {
+  async getDailyLeaderboard(date?: string, limit: number = config.leaderboard.limit, offset: number = 0): Promise<LeaderboardResult> {
     const targetDate = date || new Date().toISOString().split('T')[0];
     const cacheKey = this.getCacheKey(LeaderboardType.DAILY, { date: targetDate, limit, offset });
     const cached = this.getFromCache(cacheKey);
     if (cached) return cached;
 
-    const stmt = db.prepare(`
+    const entries = (await db.all(`
       SELECT
         u.id as user_id,
         u.username,
@@ -197,17 +198,15 @@ export class LeaderboardService {
       WHERE d.record_date = ? AND u.status = 1
       ORDER BY d.qi_earned DESC
       LIMIT ? OFFSET ?
-    `);
+    `, [targetDate, limit, offset])) as Omit<LeaderboardEntry, 'rank'>[];
 
-    const countStmt = db.prepare(`
+    const countRow = (await db.get(`
       SELECT COUNT(*) as total
       FROM daily_qi_records d
       JOIN users u ON d.user_id = u.id
       WHERE d.record_date = ? AND u.status = 1
-    `);
-
-    const entries = stmt.all(targetDate, limit, offset) as Omit<LeaderboardEntry, 'rank'>[];
-    const total = (countStmt.get(targetDate) as { total: number }).total;
+    `, [targetDate])) as { total: number } | undefined;
+    const total = countRow?.total ?? 0;
 
     const result: LeaderboardResult = {
       type: LeaderboardType.DAILY,
@@ -224,7 +223,7 @@ export class LeaderboardService {
   }
 
   // 获取周修榜
-  getWeeklyLeaderboard(startDate?: string, limit: number = 100, offset: number = 0): LeaderboardResult {
+  async getWeeklyLeaderboard(startDate?: string, limit: number = config.leaderboard.limit, offset: number = 0): Promise<LeaderboardResult> {
     const today = new Date();
     const weekStart = startDate || this.getWeekStart(today);
     const weekEnd = this.getWeekEnd(new Date(weekStart));
@@ -233,7 +232,7 @@ export class LeaderboardService {
     const cached = this.getFromCache(cacheKey);
     if (cached) return cached;
 
-    const stmt = db.prepare(`
+    const entries = (await db.all(`
       SELECT
         u.id as user_id,
         u.username,
@@ -249,17 +248,15 @@ export class LeaderboardService {
       GROUP BY d.user_id
       ORDER BY score DESC
       LIMIT ? OFFSET ?
-    `);
+    `, [weekStart, weekEnd, limit, offset])) as Omit<LeaderboardEntry, 'rank'>[];
 
-    const countStmt = db.prepare(`
+    const countRow = (await db.get(`
       SELECT COUNT(DISTINCT d.user_id) as total
       FROM daily_qi_records d
       JOIN users u ON d.user_id = u.id
       WHERE d.record_date >= ? AND d.record_date <= ? AND u.status = 1
-    `);
-
-    const entries = stmt.all(weekStart, weekEnd, limit, offset) as Omit<LeaderboardEntry, 'rank'>[];
-    const total = (countStmt.get(weekStart, weekEnd) as { total: number }).total;
+    `, [weekStart, weekEnd])) as { total: number } | undefined;
+    const total = countRow?.total ?? 0;
 
     const result: LeaderboardResult = {
       type: LeaderboardType.WEEKLY,
@@ -276,7 +273,7 @@ export class LeaderboardService {
   }
 
   // 获取月道榜
-  getMonthlyLeaderboard(year?: number, month?: number, limit: number = 100, offset: number = 0): LeaderboardResult {
+  async getMonthlyLeaderboard(year?: number, month?: number, limit: number = config.leaderboard.limit, offset: number = 0): Promise<LeaderboardResult> {
     const today = new Date();
     const targetYear = year || today.getUTCFullYear();
     const targetMonth = month || (today.getUTCMonth() + 1);
@@ -289,7 +286,7 @@ export class LeaderboardService {
     const cached = this.getFromCache(cacheKey);
     if (cached) return cached;
 
-    const stmt = db.prepare(`
+    const entries = (await db.all(`
       SELECT
         u.id as user_id,
         u.username,
@@ -305,17 +302,15 @@ export class LeaderboardService {
       GROUP BY d.user_id
       ORDER BY score DESC
       LIMIT ? OFFSET ?
-    `);
+    `, [startDate, endDate, limit, offset])) as Omit<LeaderboardEntry, 'rank'>[];
 
-    const countStmt = db.prepare(`
+    const countRow = (await db.get(`
       SELECT COUNT(DISTINCT d.user_id) as total
       FROM daily_qi_records d
       JOIN users u ON d.user_id = u.id
       WHERE d.record_date >= ? AND d.record_date <= ? AND u.status = 1
-    `);
-
-    const entries = stmt.all(startDate, endDate, limit, offset) as Omit<LeaderboardEntry, 'rank'>[];
-    const total = (countStmt.get(startDate, endDate) as { total: number }).total;
+    `, [startDate, endDate])) as { total: number } | undefined;
+    const total = countRow?.total ?? 0;
 
     const result: LeaderboardResult = {
       type: LeaderboardType.MONTHLY,
@@ -331,41 +326,74 @@ export class LeaderboardService {
     return result;
   }
 
-  // 获取用户排名
-  getUserRank(userId: string, type: LeaderboardType): number {
+  private readonly REALTTIME_TTL = 1 * 1000;
+
+  // 实时榜 Top 10
+  async getRealtimeTop10(): Promise<LeaderboardResult> {
+    const cacheKey = 'realtime:top10';
+    const cached = this.getFromCache(cacheKey);
+    if (cached) return cached;
+
+    const entries = (await db.all(`
+      SELECT
+        u.id as user_id,
+        u.username,
+        u.nickname,
+        u.avatar,
+        uc.realm_level,
+        uc.realm_name,
+        uc.total_qi as score
+      FROM users u
+      JOIN user_cultivation uc ON u.id = uc.user_id
+      WHERE u.status = 1
+      ORDER BY uc.total_qi DESC
+      LIMIT 10
+    `)) as Omit<LeaderboardEntry, 'rank'>[];
+
+    const result: LeaderboardResult = {
+      type: 'realtime',
+      entries: entries.map((entry, index) => ({
+        ...entry,
+        rank: index + 1,
+      })),
+      total: entries.length,
+    };
+
+    this.setCache(cacheKey, result, this.REALTTIME_TTL);
+    return result;
+  }
+  async getUserRank(userId: string, type: LeaderboardType): Promise<number> {
     switch (type) {
       case LeaderboardType.XIAN: {
-        const cultivation = userRepository.getCultivation(userId);
+        const cultivation = await userRepository.getCultivation(userId);
         if (!cultivation) return -1;
 
-        const stmt = db.prepare(`
+        const result = (await db.get(`
           SELECT COUNT(*) + 1 as rank
           FROM user_cultivation uc
           JOIN users u ON uc.user_id = u.id
           WHERE u.status = 1 AND (
-            uc.realm_level > ? OR 
+            uc.realm_level > ? OR
             (uc.realm_level = ? AND uc.total_qi > ?)
           )
-        `);
+        `, [cultivation.realm_level, cultivation.realm_level, cultivation.total_qi])) as { rank: number } | undefined;
 
-        const result = stmt.get(cultivation.realm_level, cultivation.realm_level, cultivation.total_qi) as { rank: number };
-        return result.rank;
+        return result?.rank ?? -1;
       }
 
       case LeaderboardType.DAILY: {
         const today = new Date().toISOString().split('T')[0];
-        const record = dailyQiRepository.findByUserAndDate(userId, today);
+        const record = await dailyQiRepository.findByUserAndDate(userId, today);
         if (!record) return -1;
 
-        const stmt = db.prepare(`
+        const result = (await db.get(`
           SELECT COUNT(*) + 1 as rank
           FROM daily_qi_records d
           JOIN users u ON d.user_id = u.id
           WHERE d.record_date = ? AND u.status = 1 AND d.qi_earned > ?
-        `);
+        `, [today, record.qi_earned])) as { rank: number } | undefined;
 
-        const result = stmt.get(today, record.qi_earned) as { rank: number };
-        return result.rank;
+        return result?.rank ?? -1;
       }
 
       case LeaderboardType.WEEKLY: {
@@ -373,13 +401,13 @@ export class LeaderboardService {
         const weekStart = this.getWeekStart(now);
         const weekEnd = this.getWeekEnd(new Date(weekStart));
 
-        const userWeekly = db.prepare(`
+        const userWeekly = (await db.get(`
           SELECT SUM(qi_earned) as total_qi FROM daily_qi_records
           WHERE user_id = ? AND record_date >= ? AND record_date <= ?
-        `).get(userId, weekStart, weekEnd) as { total_qi: number | null };
+        `, [userId, weekStart, weekEnd])) as { total_qi: number | null } | undefined;
         if (!userWeekly?.total_qi) return -1;
 
-        const stmt = db.prepare(`
+        const result = (await db.get(`
           SELECT COUNT(*) + 1 as rank
           FROM (
             SELECT d.user_id, SUM(d.qi_earned) as total_qi
@@ -388,11 +416,10 @@ export class LeaderboardService {
             WHERE d.record_date >= ? AND d.record_date <= ? AND u.status = 1
             GROUP BY d.user_id
             HAVING total_qi > ?
-          )
-        `);
+          ) sub
+        `, [weekStart, weekEnd, userWeekly.total_qi])) as { rank: number } | undefined;
 
-        const result = stmt.get(weekStart, weekEnd, userWeekly.total_qi) as { rank: number };
-        return result.rank;
+        return result?.rank ?? -1;
       }
 
       case LeaderboardType.MONTHLY: {
@@ -403,13 +430,13 @@ export class LeaderboardService {
         const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
         const endDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
 
-        const userMonthly = db.prepare(`
+        const userMonthly = (await db.get(`
           SELECT SUM(qi_earned) as total_qi FROM daily_qi_records
           WHERE user_id = ? AND record_date >= ? AND record_date <= ?
-        `).get(userId, startDate, endDate) as { total_qi: number | null };
+        `, [userId, startDate, endDate])) as { total_qi: number | null } | undefined;
         if (!userMonthly?.total_qi) return -1;
 
-        const stmt = db.prepare(`
+        const result = (await db.get(`
           SELECT COUNT(*) + 1 as rank
           FROM (
             SELECT d.user_id, SUM(d.qi_earned) as total_qi
@@ -418,11 +445,10 @@ export class LeaderboardService {
             WHERE d.record_date >= ? AND d.record_date <= ? AND u.status = 1
             GROUP BY d.user_id
             HAVING total_qi > ?
-          )
-        `);
+          ) sub
+        `, [startDate, endDate, userMonthly.total_qi])) as { rank: number } | undefined;
 
-        const result = stmt.get(startDate, endDate, userMonthly.total_qi) as { rank: number };
-        return result.rank;
+        return result?.rank ?? -1;
       }
 
       default:
@@ -431,8 +457,8 @@ export class LeaderboardService {
   }
 
   // 获取排行榜（统一入口）
-  getLeaderboard(
-    type: LeaderboardType, 
+  async getLeaderboard(
+    type: LeaderboardType,
     options: {
       date?: string;
       startDate?: string;
@@ -441,19 +467,19 @@ export class LeaderboardService {
       limit?: number;
       offset?: number;
     } = {}
-  ): LeaderboardResult {
+  ): Promise<LeaderboardResult> {
     const limit = options.limit || 100;
     const offset = options.offset || 0;
 
     switch (type) {
       case LeaderboardType.XIAN:
-        return this.getXianLeaderboard(limit, offset);
+        return await this.getXianLeaderboard(limit, offset);
       case LeaderboardType.DAILY:
-        return this.getDailyLeaderboard(options.date, limit, offset);
+        return await this.getDailyLeaderboard(options.date, limit, offset);
       case LeaderboardType.WEEKLY:
-        return this.getWeeklyLeaderboard(options.startDate, limit, offset);
+        return await this.getWeeklyLeaderboard(options.startDate, limit, offset);
       case LeaderboardType.MONTHLY:
-        return this.getMonthlyLeaderboard(options.year, options.month, limit, offset);
+        return await this.getMonthlyLeaderboard(options.year, options.month, limit, offset);
       default:
         throw new ValidationError(`Unknown leaderboard type: ${type}`);
     }
@@ -463,7 +489,7 @@ export class LeaderboardService {
   private getWeekStart(date: Date): string {
     const d = new Date(date);
     const day = d.getUTCDay();
-    const diff = d.getUTCDate() - day + (day === 0 ? -6 : 1); // 周一为本周开始
+    const diff = d.getUTCDate() - day + (day === 0 ? -6 : 1);
     d.setUTCDate(diff);
     return d.toISOString().split('T')[0];
   }
@@ -476,10 +502,10 @@ export class LeaderboardService {
   }
 
   // 获取步数排行榜
-  getStepsLeaderboard(date?: string, limit: number = 100, offset: number = 0): LeaderboardResult {
+  async getStepsLeaderboard(date?: string, limit: number = config.leaderboard.limit, offset: number = 0): Promise<LeaderboardResult> {
     const targetDate = date || new Date().toISOString().split('T')[0];
 
-    const stmt = db.prepare(`
+    const entries = (await db.all(`
       SELECT
         u.id as user_id,
         u.username,
@@ -494,17 +520,15 @@ export class LeaderboardService {
       WHERE d.record_date = ? AND u.status = 1
       ORDER BY d.steps DESC
       LIMIT ? OFFSET ?
-    `);
+    `, [targetDate, limit, offset])) as Omit<LeaderboardEntry, 'rank'>[];
 
-    const countStmt = db.prepare(`
+    const countRow = (await db.get(`
       SELECT COUNT(*) as total
       FROM daily_qi_records d
       JOIN users u ON d.user_id = u.id
       WHERE d.record_date = ? AND u.status = 1
-    `);
-
-    const entries = stmt.all(targetDate, limit, offset) as Omit<LeaderboardEntry, 'rank'>[];
-    const total = (countStmt.get(targetDate) as { total: number }).total;
+    `, [targetDate])) as { total: number } | undefined;
+    const total = countRow?.total ?? 0;
 
     return {
       type: 'steps',
@@ -518,8 +542,8 @@ export class LeaderboardService {
   }
 
   // 获取境界排行榜
-  getRealmLeaderboard(limit: number = 100, offset: number = 0): LeaderboardResult {
-    const stmt = db.prepare(`
+  async getRealmLeaderboard(limit: number = config.leaderboard.limit, offset: number = 0): Promise<LeaderboardResult> {
+    const entries = (await db.all(`
       SELECT
         u.id as user_id,
         u.username,
@@ -533,14 +557,12 @@ export class LeaderboardService {
       WHERE u.status = 1
       ORDER BY uc.realm_level DESC, uc.total_qi DESC
       LIMIT ? OFFSET ?
-    `);
+    `, [limit, offset])) as Omit<LeaderboardEntry, 'rank'>[];
 
-    const countStmt = db.prepare(`
+    const countRow = (await db.get(`
       SELECT COUNT(*) as total FROM users WHERE status = 1
-    `);
-
-    const entries = stmt.all(limit, offset) as Omit<LeaderboardEntry, 'rank'>[];
-    const total = (countStmt.get() as { total: number }).total;
+    `)) as { total: number } | undefined;
+    const total = countRow?.total ?? 0;
 
     return {
       type: 'realm',

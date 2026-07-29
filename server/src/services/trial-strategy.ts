@@ -166,8 +166,8 @@ export class TrialStrategyCalculator {
 export class DifficultyCalculator {
   private calculator = new TrialStrategyCalculator();
 
-  calculate(userId: string, trialType: any): DifficultyConfig {
-    const userStats = this.getUserTrialStats(userId);
+  async calculate(userId: string, trialType: any): Promise<DifficultyConfig> {
+    const userStats = await this.getUserTrialStats(userId);
 
     const performanceModifier = userStats.successRate > 80
       ? -0.2
@@ -175,7 +175,7 @@ export class DifficultyCalculator {
         ? 0.2
         : 0;
 
-    const consecutiveFails = this.getConsecutiveFails(userId);
+    const consecutiveFails = await this.getConsecutiveFails(userId);
     const realTimeModifier = consecutiveFails > 3 ? 0.3 : 0;
 
     return {
@@ -204,16 +204,16 @@ export class DifficultyCalculator {
     return map[difficulty] || 2;
   }
 
-  private getUserTrialStats(userId: string): { successRate: number; totalTrials: number } {
-    const total = db.get(`
+  private async getUserTrialStats(userId: string): Promise<{ successRate: number; totalTrials: number }> {
+    const total = (await db.get(`
       SELECT COUNT(*) as count FROM user_heaven_trials
       WHERE user_id = ? AND status IN ('success', 'failed', 'rewarded')
-    `, [userId]) as { count: number } || { count: 0 };
+    `, [userId])) as { count: number } || { count: 0 };
 
-    const success = db.get(`
+    const success = (await db.get(`
       SELECT COUNT(*) as count FROM user_heaven_trials
       WHERE user_id = ? AND status IN ('success', 'rewarded')
-    `, [userId]) as { count: number } || { count: 0 };
+    `, [userId])) as { count: number } || { count: 0 };
 
     return {
       successRate: total.count > 0 ? Math.round((success.count / total.count) * 100) : 50,
@@ -221,13 +221,13 @@ export class DifficultyCalculator {
     };
   }
 
-  private getConsecutiveFails(userId: string): number {
-    const recentTrials = db.all(`
+  private async getConsecutiveFails(userId: string): Promise<number> {
+    const recentTrials = (await db.all(`
       SELECT status FROM user_heaven_trials
       WHERE user_id = ? AND status IN ('success', 'failed', 'rewarded')
       ORDER BY created_at DESC
       LIMIT 5
-    `, [userId]) as { status: string }[];
+    `, [userId])) as { status: string }[];
 
     let consecutiveFails = 0;
     for (const trial of recentTrials) {

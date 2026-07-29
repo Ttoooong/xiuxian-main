@@ -1,20 +1,21 @@
 import 'package:dartz/dartz.dart';
 import 'package:dio/dio.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/secure_storage.dart';
 import '../models/user_model.dart';
-import 'auth_repository.dart';
+import '../../domain/repositories/auth_repository.dart';
 
 /// 认证仓库实现
 class AuthRepositoryImpl implements AuthRepository {
   final ApiClient _apiClient;
-  final SecureStorage _secureStorage;
+  final SecureStorageInterface _secureStorage;
 
   AuthRepositoryImpl({
     required ApiClient apiClient,
-    required SecureStorage secureStorage,
+    required SecureStorageInterface secureStorage,
   })  : _apiClient = apiClient,
         _secureStorage = secureStorage;
 
@@ -212,6 +213,8 @@ class AuthRepositoryImpl implements AuthRepository {
       // 即使服务端退出失败，也清除本地数据
     }
     await _secureStorage.clearAll();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
   }
 
   @override

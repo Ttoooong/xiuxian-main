@@ -3,6 +3,8 @@ import 'package:get_it/get_it.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../data/services/notification_api_service.dart';
+import '../../../../l10n/translations.dart';
+
 
 class NotificationPage extends StatefulWidget {
   const NotificationPage({super.key});
@@ -51,12 +53,12 @@ class _NotificationPageState extends State<NotificationPage> {
         _unreadCount = 0;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('已标记 $count 条通知为已读')),
+        SnackBar(content: Text('已标记 \$count 条\${t('notification.title')}为已读')),
       );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('标记已读失败，请重试')),
+          SnackBar(content: Text('标记已读失败，请 ${t('common.retry')}')),
         );
       }
     }
@@ -74,7 +76,7 @@ class _NotificationPageState extends State<NotificationPage> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('标记已读失败，请重试')),
+          SnackBar(content: Text('标记已读失败，请 ${t('common.retry')}')),
         );
       }
     }
@@ -96,12 +98,12 @@ class _NotificationPageState extends State<NotificationPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('通知'),
+        title: Text(t('notification.title')),
         actions: [
           if (_unreadCount > 0)
             TextButton(
               onPressed: _markAllRead,
-              child: const Text('全部已读'),
+              child: Text('${t('common.all')} 已读'),
             ),
         ],
       ),
@@ -114,13 +116,15 @@ class _NotificationPageState extends State<NotificationPage> {
                     children: [
                       Icon(Icons.notifications_off, size: 64, color: Colors.grey.shade400),
                       const SizedBox(height: 16),
-                      Text('暂无通知', style: TextStyle(fontSize: 16, color: Colors.grey.shade600)),
+                      Text('暂无 ${t('notification.title')}', style: TextStyle(fontSize: 16, color: Colors.grey.shade600)),
                     ],
                   ),
                 )
               : RefreshIndicator(
                   onRefresh: _loadNotifications,
                   child: ListView.builder(
+                    // ignore: deprecated_member_use
+                    cacheExtent: 200,
                     itemCount: _notifications.length,
                     itemBuilder: (context, index) {
                       final notif = _notifications[index];

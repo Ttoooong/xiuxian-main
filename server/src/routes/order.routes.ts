@@ -21,12 +21,14 @@ router.use(authMiddleware);
 router.post('/vip', validate(createVipOrderSchema), orderController.createVipOrder.bind(orderController));
 router.get('/', orderController.getUserOrders.bind(orderController));
 router.get('/:orderId', orderController.getOrder.bind(orderController));
+router.get('/:orderId/status', orderController.getOrderStatus.bind(orderController));
 
-// 支付（模拟支付）- 仅开发/测试环境可用
+// 支付回环路由：生产环境必须可调用（前端创建订单后调此端点）
+// 🔒 T1.5 第二道保险：路由层只在非生产环境挂载，production 下根本不注册此路由
 if (config.nodeEnv !== 'production') {
   router.post('/:orderId/pay', orderController.simulatePayment.bind(orderController));
 }
-
 router.post('/:orderId/cancel', orderController.cancelOrder.bind(orderController));
+router.post('/:orderId/refund', orderController.refundOrder.bind(orderController));
 
 export default router;

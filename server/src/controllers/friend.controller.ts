@@ -1,238 +1,202 @@
 import { Request, Response, NextFunction } from 'express';
 import { friendService } from '../services/friend.service';
+import { auditService } from '../services/audit.service';
+
+const asyncHandler = (fn: (req: Request, res: Response, next: NextFunction) => Promise<void>) =>
+  (req: Request, res: Response, next: NextFunction): void => {
+    Promise.resolve(fn(req, res, next)).catch(next);
+  };
 
 export class FriendController {
   // 发送好友请求
-  sendRequest(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const { friendId } = req.params;
+  sendRequest = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const { friendId } = req.params;
 
-      const result = friendService.sendRequest(userId, friendId);
+    const result = await friendService.sendRequest(userId, friendId);
 
-      res.json({
-        code: 0,
-        message: result.message,
-        data: result.friendship,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    res.json({
+      code: 0,
+      message: result.message,
+      data: result.friendship,
+      timestamp: Date.now(),
+    });
+  });
 
   // 通过用户名发送好友请求
-  sendRequestByUsername(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const { username } = req.body;
+  sendRequestByUsername = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const { username } = req.body;
 
-      const result = friendService.sendRequestByUsername(userId, username);
+    const result = await friendService.sendRequestByUsername(userId, username);
 
-      res.json({
-        code: 0,
-        message: result.message,
-        data: result.friendship,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    res.json({
+      code: 0,
+      message: result.message,
+      data: result.friendship,
+      timestamp: Date.now(),
+    });
+  });
 
   // 接受好友请求
-  acceptRequest(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const { friendId } = req.params;
+  acceptRequest = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const { friendId } = req.params;
 
-      const result = friendService.acceptRequest(userId, friendId);
+    const result = await friendService.acceptRequest(userId, friendId);
 
-      res.json({
-        code: 0,
-        message: result.message,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    void auditService.record(userId, 'add_friend', { type: 'user', id: friendId });
+
+    res.json({
+      code: 0,
+      message: result.message,
+      timestamp: Date.now(),
+    });
+  });
 
   // 拒绝好友请求
-  rejectRequest(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const { friendId } = req.params;
+  rejectRequest = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const { friendId } = req.params;
 
-      const result = friendService.rejectRequest(userId, friendId);
+    const result = await friendService.rejectRequest(userId, friendId);
 
-      res.json({
-        code: 0,
-        message: result.message,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    res.json({
+      code: 0,
+      message: result.message,
+      timestamp: Date.now(),
+    });
+  });
 
   // 删除好友
-  deleteFriend(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const { friendId } = req.params;
+  deleteFriend = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const { friendId } = req.params;
 
-      const result = friendService.deleteFriend(userId, friendId);
+    const result = await friendService.deleteFriend(userId, friendId);
 
-      res.json({
-        code: 0,
-        message: result.message,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    void auditService.record(userId, 'remove_friend', { type: 'user', id: friendId });
+
+    res.json({
+      code: 0,
+      message: result.message,
+      timestamp: Date.now(),
+    });
+  });
 
   // 获取好友列表
-  getFriends(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const friends = friendService.getFriends(userId);
+  getFriends = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const friends = await friendService.getFriends(userId);
 
-      res.json({
-        code: 0,
-        message: 'success',
-        data: friends,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    res.json({
+      code: 0,
+      message: 'success',
+      data: friends,
+      timestamp: Date.now(),
+    });
+  });
 
   // 获取收到的好友请求
-  getPendingRequests(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const requests = friendService.getPendingRequests(userId);
+  getPendingRequests = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const requests = await friendService.getPendingRequests(userId);
 
-      res.json({
-        code: 0,
-        message: 'success',
-        data: requests,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    res.json({
+      code: 0,
+      message: 'success',
+      data: requests,
+      timestamp: Date.now(),
+    });
+  });
 
   // 获取发送的好友请求
-  getSentRequests(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const requests = friendService.getSentRequests(userId);
+  getSentRequests = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const requests = await friendService.getSentRequests(userId);
 
-      res.json({
-        code: 0,
-        message: 'success',
-        data: requests,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    res.json({
+      code: 0,
+      message: 'success',
+      data: requests,
+      timestamp: Date.now(),
+    });
+  });
 
   // 拉黑用户
-  blockUser(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const { targetId } = req.params;
+  blockUser = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const { targetId } = req.params;
 
-      const result = friendService.blockUser(userId, targetId);
+    const result = await friendService.blockUser(userId, targetId);
 
-      res.json({
-        code: 0,
-        message: result.message,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    void auditService.record(userId, 'block_user', { type: 'user', id: targetId }, {
+      reason: req.body?.reason,
+    });
+
+    res.json({
+      code: 0,
+      message: result.message,
+      timestamp: Date.now(),
+    });
+  });
 
   // 取消拉黑
-  unblockUser(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const { targetId } = req.params;
+  unblockUser = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const { targetId } = req.params;
 
-      const result = friendService.unblockUser(userId, targetId);
+    const result = await friendService.unblockUser(userId, targetId);
 
-      res.json({
-        code: 0,
-        message: result.message,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    void auditService.record(userId, 'unblock_user', { type: 'user', id: targetId });
+
+    res.json({
+      code: 0,
+      message: result.message,
+      timestamp: Date.now(),
+    });
+  });
 
   // 获取黑名单
-  getBlockedList(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const blocked = friendService.getBlockedList(userId);
+  getBlockedList = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const blocked = await friendService.getBlockedList(userId);
 
-      res.json({
-        code: 0,
-        message: 'success',
-        data: blocked,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    res.json({
+      code: 0,
+      message: 'success',
+      data: blocked,
+      timestamp: Date.now(),
+    });
+  });
 
   // 获取好友数量
-  getFriendCount(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const count = friendService.getFriendCount(userId);
+  getFriendCount = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const count = await friendService.getFriendCount(userId);
 
-      res.json({
-        code: 0,
-        message: 'success',
-        data: { count },
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    res.json({
+      code: 0,
+      message: 'success',
+      data: { count },
+      timestamp: Date.now(),
+    });
+  });
 
   // 检查好友关系
-  checkFriendship(req: Request, res: Response, next: NextFunction): void {
-    try {
-      const userId = req.userId!;
-      const { targetId } = req.params;
+  checkFriendship = asyncHandler(async (req: Request, res: Response) => {
+    const userId = req.userId!;
+    const { targetId } = req.params;
 
-      const result = friendService.checkFriendship(userId, targetId);
+    const result = await friendService.checkFriendship(userId, targetId);
 
-      res.json({
-        code: 0,
-        message: 'success',
-        data: result,
-        timestamp: Date.now(),
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
+    res.json({
+      code: 0,
+      message: 'success',
+      data: result,
+      timestamp: Date.now(),
+    });
+  });
 }
 
 export const friendController = new FriendController();

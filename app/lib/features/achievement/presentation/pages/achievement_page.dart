@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/visual/visual.dart';
 import '../../data/services/achievement_api_service.dart';
+import '../../data/models/user_achievement.dart';
+import '../../../../l10n/translations.dart';
+
 
 class AchievementPage extends StatefulWidget {
   const AchievementPage({super.key});
@@ -25,11 +29,11 @@ class _AchievementPageState extends State<AchievementPage> {
 
   String _buildRewardText(ClaimRewardResult result) {
     final parts = <String>[];
-    if (result.copperReward > 0) parts.add('${result.copperReward}铜钱');
-    if (result.silverReward > 0) parts.add('${result.silverReward}银两');
-    if (result.goldReward > 0) parts.add('${result.goldReward}金锭');
-    if (result.qiReward > 0) parts.add('${result.qiReward}真气');
-    return '领取成功！+${parts.join(" ")}';
+    if (result.copperReward > 0) parts.add('${result.copperReward} ${t('common.copper')}');
+    if (result.silverReward > 0) parts.add('${result.silverReward} ${t('common.silver')}');
+    if (result.goldReward > 0) parts.add('${result.goldReward} ${t('common.gold')}');
+    if (result.qiReward > 0) parts.add('${result.qiReward} ${t('common.qi')}');
+    return '${t('task.claim')} 成功！+${parts.join(" ")}';
   }
 
   Future<void> _loadAchievements() async {
@@ -46,7 +50,7 @@ class _AchievementPageState extends State<AchievementPage> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('加载成就失败，请重试'), backgroundColor: Colors.red),
+        SnackBar(content: Text('加载 ${t('achievement.title')} 失败，请 ${t('common.retry')}'), backgroundColor: Colors.red),
       );
     }
   }
@@ -65,7 +69,7 @@ class _AchievementPageState extends State<AchievementPage> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('领取奖励失败，请重试'), backgroundColor: Colors.red),
+          SnackBar(content: Text('${t('task.claim')} 奖励失败，请 ${t('common.retry')}'), backgroundColor: Colors.red),
         );
       }
     }
@@ -74,7 +78,7 @@ class _AchievementPageState extends State<AchievementPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('成就')),
+      appBar: AppBar(title: Text(t('achievement.title'))),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -111,21 +115,21 @@ class _AchievementPageState extends State<AchievementPage> {
           Column(
             children: [
               Text('$_unlockedCount', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white)),
-              const Text('已解锁', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              Text('已解锁', style: TextStyle(color: Colors.white70, fontSize: 13)),
             ],
           ),
           Container(width: 1, height: 40, color: Colors.white24),
           Column(
             children: [
               Text('${_achievements.length}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white)),
-              const Text('总成就', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              Text('总 ${t('achievement.title')}', style: TextStyle(color: Colors.white70, fontSize: 13)),
             ],
           ),
           Container(width: 1, height: 40, color: Colors.white24),
           Column(
             children: [
               Text('${_achievements.where((a) => a.unlocked && !a.claimed).length}', style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Colors.white)),
-              const Text('待领取', style: TextStyle(color: Colors.white70, fontSize: 13)),
+              Text('待 ${t('task.claim')}', style: TextStyle(color: Colors.white70, fontSize: 13)),
             ],
           ),
         ],
@@ -134,6 +138,8 @@ class _AchievementPageState extends State<AchievementPage> {
   }
 
   Widget _buildAchievementCard(UserAchievement ach) {
+    // Plan 4 T3.5：成就图标替换为 AchievementIconWidget，按开关决定是否回退。
+    // Material iconMap 仍作为 fallback 使用。
     final iconMap = {
       'directions_walk': Icons.directions_walk,
       'directions_run': Icons.directions_run,
@@ -144,7 +150,16 @@ class _AchievementPageState extends State<AchievementPage> {
       'emoji_events': Icons.emoji_events,
       'diamond': Icons.diamond,
     };
-    final icon = iconMap[ach.icon] ?? Icons.emoji_events;
+    final fallbackIcon = iconMap[ach.icon] ?? Icons.emoji_events;
+
+    // 把 Material icon 名映射到 AchievementIconPainter 的 iconShape：
+    //   emoji_events → trophy / rocket_launch → flame / flight → mountain / 其余 → star
+    final visualCategory = switch (ach.icon) {
+      'emoji_events' => 'trophy',
+      'rocket_launch' => 'flame',
+      'flight' => 'mountain',
+      _ => 'star',
+    };
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -153,13 +168,33 @@ class _AchievementPageState extends State<AchievementPage> {
         child: Row(
           children: [
             Container(
-              width: 48,
-              height: 48,
+              width: 56,
+              height: 56,
               decoration: BoxDecoration(
-                color: (ach.unlocked ? AppTheme.trueQiColor : Colors.grey).withValues(alpha:0.1),
+                color: (ach.unlocked ? AppTheme.trueQiColor : Colors.grey)
+                    .withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: ach.unlocked ? AppTheme.trueQiColor : Colors.grey, size: 28),
+              child: ValueListenableBuilder<bool>(
+                valueListenable: VisualPreferences.useVisualIcons,
+                builder: (context, useVisual, _) {
+                  if (useVisual) {
+                    return Center(
+                      child: AchievementIconWidget(
+                        category: visualCategory,
+                        unlocked: ach.unlocked,
+                        progress: ach.progressPercent,
+                        size: 48,
+                      ),
+                    );
+                  }
+                  return Icon(
+                    fallbackIcon,
+                    color: ach.unlocked ? AppTheme.trueQiColor : Colors.grey,
+                    size: 28,
+                  );
+                },
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -205,9 +240,8 @@ class _AchievementPageState extends State<AchievementPage> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.trueQiColor,
                   padding: const EdgeInsets.symmetric(horizontal: 12),
-                  minimumSize: const Size(60, 32),
                 ),
-                child: const Text('领取', style: TextStyle(fontSize: 12)),
+                child: Text(t('task.claim'), style: TextStyle(fontSize: 12)),
               )
             else if (ach.unlocked && ach.claimed)
               const Icon(Icons.check_circle, color: AppTheme.successColor, size: 24),

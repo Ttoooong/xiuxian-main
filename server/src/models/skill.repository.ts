@@ -24,86 +24,90 @@ export interface UserSkill {
 
 export class SkillRepository {
   // 获取所有功法
-  findAll(): Skill[] {
-    const stmt = db.prepare('SELECT * FROM skills ORDER BY required_realm ASC, price ASC');
-    return stmt.all() as Skill[];
+  async findAll(): Promise<Skill[]> {
+    return (await db.all('SELECT * FROM skills ORDER BY required_realm ASC, price ASC')) as Skill[];
   }
 
   // 根据 ID 获取功法
-  findById(id: string): Skill | null {
-    const stmt = db.prepare('SELECT * FROM skills WHERE id = ?');
-    return stmt.get(id) as Skill | null;
+  async findById(id: string): Promise<Skill | null> {
+    return (await db.get('SELECT * FROM skills WHERE id = ?', [id])) as Skill | null;
   }
 
   // 获取用户已学功法
-  getUserSkills(userId: string): (UserSkill & Skill)[] {
-    const stmt = db.prepare(`
-      SELECT us.*, s.name, s.description, s.type, s.effect_type, s.effect_value, s.required_realm, s.price, s.is_vip_only
-      FROM user_skills us
-      JOIN skills s ON us.skill_id = s.id
-      WHERE us.user_id = ?
-      ORDER BY us.level DESC, s.required_realm ASC
-    `);
-    return stmt.all(userId) as (UserSkill & Skill)[];
+  async getUserSkills(userId: string): Promise<(UserSkill & Skill)[]> {
+    return (await db.all(
+      `SELECT us.*, s.name, s.description, s.type, s.effect_type, s.effect_value, s.required_realm, s.price, s.is_vip_only
+       FROM user_skills us
+       JOIN skills s ON us.skill_id = s.id
+       WHERE us.user_id = ?
+       ORDER BY us.level DESC, s.required_realm ASC`,
+      [userId]
+    )) as (UserSkill & Skill)[];
   }
 
   // 检查用户是否已学某功法
-  hasSkill(userId: string, skillId: string): boolean {
-    const stmt = db.prepare('SELECT id FROM user_skills WHERE user_id = ? AND skill_id = ?');
-    return !!stmt.get(userId, skillId);
+  async hasSkill(userId: string, skillId: string): Promise<boolean> {
+    const result = await db.get('SELECT id FROM user_skills WHERE user_id = ? AND skill_id = ?', [userId, skillId]);
+    return !!result;
   }
 
   // 学习功法
-  learnSkill(userId: string, skillId: string): UserSkill {
+  async learnSkill(userId: string, skillId: string): Promise<UserSkill> {
     const id = uuidv4();
     const now = new Date().toISOString();
 
-    const stmt = db.prepare(`
-      INSERT INTO user_skills (id, user_id, skill_id, level, acquired_at)
-      VALUES (?, ?, ?, 1, ?)
-    `);
-    stmt.run(id, userId, skillId, now);
+    await db.run(
+      `INSERT INTO user_skills (id, user_id, skill_id, level, acquired_at)
+       VALUES (?, ?, ?, 1, ?)`,
+      [id, userId, skillId, now]
+    );
 
     return { id, user_id: userId, skill_id: skillId, level: 1, acquired_at: now };
   }
 
   // 升级功法
-  upgradeSkill(userId: string, skillId: string): UserSkill | null {
-    const stmt = db.prepare(`
-      UPDATE user_skills SET level = level + 1 
-      WHERE user_id = ? AND skill_id = ?
-    `);
-    const result = stmt.run(userId, skillId);
+  async upgradeSkill(userId: string, skillId: string): Promise<UserSkill | null> {
+    const result = await db.run(
+      `UPDATE user_skills SET level = level + 1
+       WHERE user_id = ? AND skill_id = ?`,
+      [userId, skillId]
+    );
 
     if (result.changes === 0) return null;
 
-    const skillStmt = db.prepare('SELECT * FROM user_skills WHERE user_id = ? AND skill_id = ?');
-    return skillStmt.get(userId, skillId) as UserSkill;
+    return (await db.get(
+      'SELECT * FROM user_skills WHERE user_id = ? AND skill_id = ?',
+      [userId, skillId]
+    )) as UserSkill;
   }
 
   // 获取用户功法等级
-  getSkillLevel(userId: string, skillId: string): number {
-    const stmt = db.prepare('SELECT level FROM user_skills WHERE user_id = ? AND skill_id = ?');
-    const result = stmt.get(userId, skillId) as { level: number } | undefined;
+  async getSkillLevel(userId: string, skillId: string): Promise<number> {
+    const result = (await db.get(
+      'SELECT level FROM user_skills WHERE user_id = ? AND skill_id = ?',
+      [userId, skillId]
+    )) as { level: number } | undefined;
     return result?.level || 0;
   }
 
   // 计算用户某类型真气加成（精确匹配，不含 'all' 类型）
-  getQiBonus(userId: string, effectType: string): number {
-    const stmt = db.prepare(`
-      SELECT SUM(us.level * s.effect_value) as total_bonus
-      FROM user_skills us
-      JOIN skills s ON us.skill_id = s.id
-      WHERE us.user_id = ? AND s.type = 'qi_bonus'
-        AND s.effect_type = ?
-    `);
-    const result = stmt.get(userId, effectType) as { total_bonus: number | null };
-    return result.total_bonus || 0;
+  async getQiBonus(userId: string, effectType: string): Promise<number> {
+    const result = (await db.get(
+      `SELECT COALESCE(SUM(us.level * s.effect_value), 0) as total_bonus
+       FROM user_skills us
+       JOIN skills s ON us.skill_id = s.id
+       WHERE us.user_id = ? AND s.type = 'qi_bonus'
+         AND s.effect_type = ?`,
+      [userId, effectType]
+    )) as { total_bonus: number | string } | undefined;
+    const v = result?.total_bonus;
+    if (v === null || v === undefined) return 0;
+    return typeof v === 'string' ? parseFloat(v) : v;
   }
 
   // 获取用户所有真气加成
-  getAllQiBonuses(userId: string): Record<string, number> {
-    const skills = this.getUserSkills(userId);
+  async getAllQiBonuses(userId: string): Promise<Record<string, number>> {
+    const skills = await this.getUserSkills(userId);
     const bonuses: Record<string, number> = {};
 
     for (const skill of skills) {
@@ -123,15 +127,17 @@ export class SkillRepository {
   }
 
   // 获取技能加成百分比（用于冥想等场景）
-  getSkillBonus(userId: string, skillType: string): number {
-    const stmt = db.prepare(`
-      SELECT SUM(s.effect_value * us.level) as total_bonus
-      FROM user_skills us
-      JOIN skills s ON us.skill_id = s.id
-      WHERE us.user_id = ? AND s.effect_type = ?
-    `);
-    const result = stmt.get(userId, skillType) as { total_bonus: number | null };
-    return result.total_bonus || 0;
+  async getSkillBonus(userId: string, skillType: string): Promise<number> {
+    const result = (await db.get(
+      `SELECT COALESCE(SUM(s.effect_value * us.level), 0) as total_bonus
+       FROM user_skills us
+       JOIN skills s ON us.skill_id = s.id
+       WHERE us.user_id = ? AND s.effect_type = ?`,
+      [userId, skillType]
+    )) as { total_bonus: number | string } | undefined;
+    const v = result?.total_bonus;
+    if (v === null || v === undefined) return 0;
+    return typeof v === 'string' ? parseFloat(v) : v;
   }
 }
 

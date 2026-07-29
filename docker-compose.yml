@@ -10,35 +10,92 @@ services:
     environment:
       - NODE_ENV=production
       - JWT_SECRET=${JWT_SECRET}
-      - DATABASE_TYPE=postgres
-      - DB_HOST=postgres
-      - DB_PORT=5432
+      - DATABASE_TYPE=mysql
+      - DB_HOST=myself-sql
+      - DB_PORT=3306
       - DB_USER=${DB_USER}
       - DB_PASSWORD=${DB_PASSWORD}
       - DB_NAME=${DB_NAME}
+      - BACKUP_PASSPHRASE=${BACKUP_PASSPHRASE:-}
+      - MC_ALIAS=${MC_ALIAS:-local}
+      - MC_HOST_local=${MC_HOST_local:-}
     depends_on:
-      postgres:
+      myself-sql:
         condition: service_healthy
+      minio:
+        condition: service_started
     restart: unless-stopped
     volumes:
       - ./server/data:/app/data
+      - ./server/backups:/app/backups
 
-  postgres:
-    image: postgres:16-alpine
+  myself-sql:
+    container_name: myself-sql
+    image: mysql:8.0
+    command:
+      - --default-authentication-plugin=caching_sha2_password
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+      - --log-bin=mysql-bin           # 开启 binlog（T2.2 灾备 RPO < 5min）
+      - --binlog-format=ROW
+      - --server-id=1
+      - --log-bin-expire-logs-seconds=604800  # 本地保留 7 天
+      - --max-binlog-size=104857600          # 单个 binlog 100MB 滚动
+      - --slow-query-log=1                   # T6.2 慢 SQL 记录
+      - --long-query-time=0.5
     environment:
-      - POSTGRES_USER=${DB_USER}
-      - POSTGRES_PASSWORD=${DB_PASSWORD}
-      - POSTGRES_DB=${DB_NAME}
+      - MYSQL_ROOT_PASSWORD=${DB_ROOT_PASSWORD}
+      - MYSQL_USER=${DB_USER}
+      - MYSQL_PASSWORD=${DB_PASSWORD}
+      - MYSQL_DATABASE=${DB_NAME}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
-    expose:
-      - "5432"
+      - mysql_data:/var/lib/mysql
+      - ./server/backups:/var/lib/mysql-backups
+    ports:
+      - "3306:3306"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-p${DB_ROOT_PASSWORD}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
+      start_period: 30s
     restart: unless-stopped
 
+  # T2.3 — MinIO (S3 兼容) 作为 OSS 沙箱
+  minio:
+    container_name: xiuxian-minio
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      - MINIO_ROOT_USER=${MINIO_ROOT_USER:-minioadmin}
+      - MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD:-minioadmin}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Console
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # T2.3 — mc (MinIO client) sidecar 用 mc alias 配置 + bucket 创建
+  minio-init:
+    container_name: xiuxian-minio-init
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${MINIO_ROOT_USER:-minioadmin} ${MINIO_ROOT_PASSWORD:-minioadmin} &&
+      mc mb -p local/xiuxian-backups && mc version enable local/xiuxian-backups;
+      "
+    restart: "no"
+
 volumes:
-  postgres_data:
+  mysql_data:
+  minio_data:

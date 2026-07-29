@@ -20,6 +20,18 @@ import adminRoutes from './admin.routes';
 import trueqiRoutes from './trueqi.routes';
 import notificationRoutes from './notification.routes';
 import messageRoutes from './message.routes';
+import presenceRoutes from './presence.routes';
+import postRoutes from './post.routes';
+import giftRoutes from './gift.routes';
+import sectMuteRoutes from './sect-mute.routes';
+import paymentRoutes from './payment.routes';
+import couponRoutes from './coupon.routes';
+import invoiceRoutes from './invoice.routes';
+import pushRoutes from './push.routes';
+import oauthRoutes from './oauth.routes';
+import devRoutes from './dev.routes';
+import analyticsRoutes from './analytics.routes';
+import uploadRoutes from './upload.routes';
 
 const router = Router();
 
@@ -50,6 +62,17 @@ router.get('/', (req, res) => {
       'true-qi': '/true-qi',
       notifications: '/notifications',
       messages: '/messages',
+      presence: '/presence',
+      posts: '/posts',
+      gifts: '/gifts',
+      'sect-mutes': '/sect-mutes/:sectId',
+      // 块3 新增
+      payment: '/payment',
+      coupons: '/coupons',
+      invoices: '/invoices',
+      push: '/push',
+      oauth: '/oauth',
+      upload: '/upload/:kind',
     },
   });
 });
@@ -62,6 +85,7 @@ router.get('/config', (req, res) => {
     data: {
       stepGoal: config.game.stepGoal,
       trialSkipCostCopper: config.game.trialSkipCostCopper,
+      leaderboardLimit: config.leaderboard.limit,
     },
     timestamp: Date.now(),
   });
@@ -87,5 +111,21 @@ router.use('/admin', adminRoutes);
 router.use('/true-qi', trueqiRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/messages', messageRoutes);
+
+// 块2 新增路由
+router.use('/presence', presenceRoutes);
+router.use('/posts', postRoutes);
+router.use('/gifts', giftRoutes);
+router.use('/sect-mutes', sectMuteRoutes);
+
+// 块3 新增路由
+router.use('/payment', paymentRoutes);
+router.use('/coupons', couponRoutes);
+router.use('/invoices', invoiceRoutes);
+router.use('/push', pushRoutes);
+router.use('/oauth', oauthRoutes);
+router.use('/dev', devRoutes);
+router.use('/analytics', analyticsRoutes);
+router.use('/upload', uploadRoutes);
 
 export default router;

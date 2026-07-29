@@ -1,0 +1,70 @@
+name: Server CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_pwd
+          MYSQL_DATABASE: xiuxian_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: root_pwd
+      DB_NAME: xiuxian_test
+      JWT_SECRET: ci_test_secret_do_not_use_in_prod
+      NODE_ENV: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+          cache-dependency-path: server/package.json
+
+      - name: Install pnpm
+        run: npm install -g pnpm@9
+
+      - name: Install dependencies
+        working-directory: server
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript compile check
+        working-directory: server
+        run: npx tsc --noEmit
+
+      - name: Run tests
+        working-directory: server
+        run: pnpm test -- --ci --reporters=default --maxWorkers=2
+
+      - name: Upload coverage
+        if: always()
+        working-directory: server
+        run: |
+          if [ -f coverage/lcov.info ]; then
+            echo "Coverage report available at coverage/lcov.info"
+          else
+            echo "No coverage report generated."
+          fi

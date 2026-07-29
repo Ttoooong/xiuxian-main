@@ -1,9 +1,9 @@
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
 import { Request, Response } from 'express';
 import { logger } from '../utils/logger';
 
 // 限流存储：单实例使用内存（默认），多实例可通过 REDIS_URL 环境变量切换到 Redis
-// 当前项目使用 SQLite（sql.js），天然是单实例部署，内存存储完全适用
+// 当前项目使用 MySQL 容器（myself-sql），单实例部署，内存存储完全适用
 let store: any = undefined;
 if (process.env.REDIS_URL) {
   try {
@@ -78,6 +78,29 @@ export const strictRateLimiter = rateLimit({
     res.status(429).json({
       code: 429,
       message: '操作过于频繁，请1小时后再试',
+      timestamp: Date.now(),
+    });
+  },
+});
+
+// 上传限流（防 DoS / 配额滥用）
+// 每个登录用户每小时最多 60 次上传；超过 413（Payload Too Large）也由 multer 处理
+export const uploadRateLimiter = rateLimit({
+  ...(store ? { store } : {}),
+  windowMs: 60 * 60 * 1000, // 1小时
+  max: 60,
+  message: {
+    code: 429,
+    message: '上传过于频繁，请稍后再试',
+    timestamp: Date.now(),
+  },
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req: Request) => req.userId ? `upload:${req.userId}` : `upload:${ipKeyGenerator(req.ip || '')}`,
+  handler: (req: Request, res: Response) => {
+    res.status(429).json({
+      code: 429,
+      message: '上传过于频繁，请1小时后再试',
       timestamp: Date.now(),
     });
   },

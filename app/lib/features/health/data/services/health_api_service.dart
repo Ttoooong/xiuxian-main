@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 
@@ -9,6 +8,16 @@ class HealthApiService {
   HealthApiService(this._apiClient);
 
   /// 同步健康数据
+  ///
+  /// **隐私/PII 脱敏策略**：
+  /// 1. 上报 body **不携带 user_id / device_id / token** — 后端从 `Authorization` 头的 JWT
+  ///    取 `userId`（`req.userId!`），前端无须也无法在 payload 中传，避免日志/抓包/代理
+  ///    中间环节泄露用户标识。
+  /// 2. 客户端 SDK（health_connect / health_kit）写入步数等记录时，
+  ///    **不应同时写入 user identifier**；如插件默认写入，须在调用前清空
+  ///    `metadata.user_id` / `HKMetadataKeyExternalUUID`。
+  /// 3. 后续若需做跨设备匿名聚合，使用服务端 `health_records.anonymous_uid`
+  ///    （HMAC-SHA256(userId, serverPepper)），绝不复用明文 userId。
   Future<HealthSyncResponse> syncHealthData({
     required int steps,
     int? calories,

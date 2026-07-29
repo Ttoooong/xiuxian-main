@@ -8,6 +8,8 @@ import '../../data/services/heaven_trial_api_service.dart';
 import '../bloc/heaven_trial_bloc.dart';
 import '../bloc/heaven_trial_event.dart';
 import '../bloc/heaven_trial_state.dart';
+import '../../../../l10n/translations.dart';
+
 
 class HeavenTrialPage extends StatelessWidget {
   const HeavenTrialPage({super.key});
@@ -90,10 +92,10 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
       builder: (context, state) {
         return Scaffold(
           appBar: AppBar(
-            title: const Text('天劫'),
+            title: Text(t('heaven_trial.title')),
             bottom: TabBar(
               controller: _tabController,
-              tabs: const [
+              tabs:  [
                 Tab(text: '渡劫', icon: Icon(Icons.flash_on)),
                 Tab(text: '进行中', icon: Icon(Icons.play_circle)),
                 Tab(text: '历史', icon: Icon(Icons.history)),
@@ -121,7 +123,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
             ElevatedButton(
               onPressed: () =>
                   context.read<HeavenTrialBloc>().add(const LoadTrials()),
-              child: const Text('重试'),
+              child: Text(t('common.retry')),
             ),
           ],
         ),
@@ -171,6 +173,8 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
     }
     return ListView.builder(
       padding: const EdgeInsets.all(12),
+      // ignore: deprecated_member_use
+      cacheExtent: 200,
       itemCount: availableTrials.length,
       itemBuilder: (context, index) =>
           _buildTrialCard(context, availableTrials[index], hasActive),
@@ -255,7 +259,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                         ? null
                         : () => _startTrial(context, trial.id),
                     icon: const Icon(Icons.play_arrow),
-                    label: const Text('开始渡劫'),
+                    label: Text('开始渡劫('),
                   ),
                 ],
               ),
@@ -286,7 +290,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
     ]);
   }
 
-  // ==================== 进行中天劫（带动画） ====================
+  // ==================== 进行中 天试（带动画） ====================
 
   Widget _buildActiveTab(BuildContext context, TrialsLoaded? state) {
     final activeTrial = state?.activeTrial;
@@ -298,7 +302,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
           children: [
             Icon(Icons.hourglass_empty, size: 80, color: Colors.grey.shade400),
             const SizedBox(height: 16),
-            Text('暂无进行中的天劫',
+            Text(')暂无进行中的天劫',
                 style: TextStyle(color: Colors.grey.shade600, fontSize: 16)),
           ],
         ),
@@ -328,7 +332,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
       'wind': '风劫',
       'heart': '心魔劫',
     };
-    final gradient = typeGradients[trialType] ?? typeGradients['thunder']!;
+    final gradient = typeGradients[trialType] ?? typeGradients['thunder(']!;
 
     return Container(
       decoration: BoxDecoration(
@@ -342,7 +346,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              // 天劫类型大图标动画
+              // 天试类型大图标动画
               TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0, end: 1),
                 duration: const Duration(milliseconds: 800),
@@ -365,7 +369,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
               Text(
                 trial.trialName.isNotEmpty
                     ? trial.trialName
-                    : (typeNames[trialType] ?? '天劫'),
+                    : (typeNames[trialType] ?? ')天劫'),
                 style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
@@ -373,7 +377,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
               ),
               const SizedBox(height: 4),
               Text(
-                '第 ${trial.currentRound}/${trial.totalRounds} 回合',
+                '第 ${trial.currentRound}/${trial.totalRounds} 回合(',
                 style:
                     const TextStyle(fontSize: 16, color: Colors.white70),
               ),
@@ -414,7 +418,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
               const SizedBox(height: 24),
 
               // 行动按钮
-              const Text('选择行动',
+              Text(')选择行动',
                   style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -501,7 +505,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('生命值',
+            Text('生命值',
                 style: TextStyle(color: Colors.white70, fontSize: 13)),
             Text('${trial.currentHp}/${trial.maxHp}',
                 style: const TextStyle(
@@ -645,6 +649,8 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                       style: TextStyle(color: Colors.grey.shade600)))
               : ListView.builder(
                   padding: const EdgeInsets.all(12),
+                  // ignore: deprecated_member_use
+                  cacheExtent: 200,
                   itemCount: trialHistory.length,
                   itemBuilder: (context, index) =>
                       _buildHistoryItem(trialHistory[index]),
@@ -690,7 +696,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                       color: Colors.grey, fontWeight: FontWeight.bold)),
             if (isSuccess && trial.rewardQi != null)
               Text('+${trial.rewardQi}真气',
-                  style: TextStyle(
+                  style: const TextStyle(
                       color: AppTheme.trueQiColor, fontSize: 12)),
           ],
         ),
@@ -867,7 +873,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
               const SizedBox(height: 16),
               const Divider(),
               const SizedBox(height: 8),
-              const Text('渡劫奖励',
+              Text('渡劫奖励',
                   style: TextStyle(fontWeight: FontWeight.bold)),
               const SizedBox(height: 8),
               if (rewards['copper'] != null && rewards['copper'] > 0)
@@ -884,13 +890,13 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                 ]),
               if (rewards['qi'] != null)
                 Row(children: [
-                  Icon(Icons.bolt, color: AppTheme.trueQiColor, size: 20),
+                  const Icon(Icons.bolt, color: AppTheme.trueQiColor, size: 20),
                   const SizedBox(width: 8),
                   Text('+${rewards['qi']} 真气')
                 ]),
               if (rewards['realm'] != null)
                 Row(children: [
-                  Icon(Icons.auto_awesome,
+                  const Icon(Icons.auto_awesome,
                       color: AppTheme.realmColor, size: 20),
                   const SizedBox(width: 8),
                   Text('境界提升至 ${rewards['realm']} 层')
@@ -907,7 +913,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                   .add(const LoadTrials());
               _tabController.animateTo(2);
             },
-            child: const Text('确定'),
+            child: Text('确定'),
           ),
         ],
       ),
@@ -918,12 +924,12 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('跳过天劫'),
+        title: Text('跳过天劫'),
         content: Text('消耗 ${GetIt.I<GameConfigService>().trialSkipCostCopper} 铜钱可以直接跳过本次天劫，是否继续？'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('取消')),
+              child: Text('取消')),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(dialogContext);
@@ -939,7 +945,7 @@ class _HeavenTrialViewState extends State<_HeavenTrialView>
                     .add(SkipTrial(activeTrial.id, copperCost: GetIt.I<GameConfigService>().trialSkipCostCopper));
               }
             },
-            child: const Text('确认跳过'),
+            child: Text('确认跳过'),
           ),
         ],
       ),

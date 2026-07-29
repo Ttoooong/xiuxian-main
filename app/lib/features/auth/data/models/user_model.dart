@@ -54,6 +54,10 @@ class UserModel extends Equatable {
   final int trueQi;
   final int totalSteps;
   final int dailySteps;
+  final int copper;
+  final int silver;
+  final int gold;
+  final bool checkedIn;
 
   const UserModel({
     required this.id,
@@ -64,6 +68,10 @@ class UserModel extends Equatable {
     this.trueQi = 0,
     this.totalSteps = 0,
     this.dailySteps = 0,
+    this.copper = 0,
+    this.silver = 0,
+    this.gold = 0,
+    this.checkedIn = false,
   });
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
@@ -76,6 +84,10 @@ class UserModel extends Equatable {
       trueQi: (json['true_qi'] as num?)?.toInt() ?? 0,
       totalSteps: (json['total_steps'] as num?)?.toInt() ?? 0,
       dailySteps: (json['daily_steps'] as num?)?.toInt() ?? 0,
+      copper: (json['copper'] as num?)?.toInt() ?? 0,
+      silver: (json['silver'] as num?)?.toInt() ?? 0,
+      gold: (json['gold'] as num?)?.toInt() ?? 0,
+      checkedIn: json['checkedIn'] as bool? ?? json['checked_in'] as bool? ?? false,
     );
   }
 
@@ -89,6 +101,10 @@ class UserModel extends Equatable {
       'true_qi': trueQi,
       'total_steps': totalSteps,
       'daily_steps': dailySteps,
+      'copper': copper,
+      'silver': silver,
+      'gold': gold,
+      'checkedIn': checkedIn,
     };
   }
 
@@ -102,6 +118,10 @@ class UserModel extends Equatable {
     int? trueQi,
     int? totalSteps,
     int? dailySteps,
+    int? copper,
+    int? silver,
+    int? gold,
+    bool? checkedIn,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -112,11 +132,15 @@ class UserModel extends Equatable {
       trueQi: trueQi ?? this.trueQi,
       totalSteps: totalSteps ?? this.totalSteps,
       dailySteps: dailySteps ?? this.dailySteps,
+      copper: copper ?? this.copper,
+      silver: silver ?? this.silver,
+      gold: gold ?? this.gold,
+      checkedIn: checkedIn ?? this.checkedIn,
     );
   }
 
   @override
-  List<Object?> get props => [id, phone, nickname, avatar, realm, trueQi, totalSteps, dailySteps];
+  List<Object?> get props => [id, phone, nickname, avatar, realm, trueQi, totalSteps, dailySteps, copper, silver, gold, checkedIn];
 }
 
 /// 登录响应

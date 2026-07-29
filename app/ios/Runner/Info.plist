@@ -49,5 +49,7 @@
 	<string>修仙养生录需要读取您的运动健康数据，用于计算真气和修炼进度</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>修仙养生录需要写入健康数据</string>
+	<key>NSHealthClinicalHealthRecordsShareUsageDescription</key>
+	<string>修仙养生录不会读取您的临床健康记录；若用户主动开启此权限，将用于更精准的体质评估与修炼进度推荐</string>
 </dict>
 </plist>

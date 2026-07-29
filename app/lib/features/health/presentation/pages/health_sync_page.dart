@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
@@ -7,6 +9,9 @@ import '../bloc/health_bloc.dart';
 import '../bloc/health_event.dart';
 import '../bloc/health_state.dart';
 import '../../data/services/health_api_service.dart';
+import '../../data/services/health_device_service.dart';
+import '../../../../l10n/translations.dart';
+
 
 class HealthSyncPage extends StatelessWidget {
   const HealthSyncPage({super.key});
@@ -22,7 +27,7 @@ class HealthSyncPage extends StatelessWidget {
               if (state is HealthSyncSuccess) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('同步成功！获得 ${state.earnedQi} 真气'),
+                    content: Text('${t('home.sync')} 成功！获得 ${state.earnedQi} ${t('common.qi')}'),
                     backgroundColor: Colors.green,
                   ),
                 );
@@ -38,7 +43,16 @@ class HealthSyncPage extends StatelessWidget {
               }
             },
             child: Scaffold(
-              appBar: AppBar(title: const Text('健康数据同步')),
+              appBar: AppBar(
+                title: Text('健康数据 ${t('home.sync')}'),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.health_and_safety_outlined),
+                    tooltip: '撤销健康数据授权',
+                    onPressed: () => _showRevokeDialog(context),
+                  ),
+                ],
+              ),
               body: Column(
                 children: [
                   _buildSyncCard(context),
@@ -80,11 +94,11 @@ class HealthSyncPage extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('今日已同步',
+                              Text('今日已 ${t('home.sync')}',
                                   style: TextStyle(
                                       fontSize: 15, fontWeight: FontWeight.bold)),
                               Text(
-                                '获得 ${state.earnedQi} 真气（${state.earnedMultiplier}x 加成）',
+                                "获得 ${state.earnedQi} ${t('common.qi')}（${state.earnedMultiplier}x 加成）",
                                 style: TextStyle(
                                     fontSize: 13, color: Colors.grey.shade600),
                               ),
@@ -113,7 +127,7 @@ class HealthSyncPage extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '需要健康数据权限才能同步，请授权后重试',
+                          '需要健康数据权限才能 ${t('home.sync')}，请授权后 ${t('common.retry')}',
                           style: TextStyle(
                               fontSize: 13, color: Colors.orange.shade800),
                         ),
@@ -142,7 +156,7 @@ class HealthSyncPage extends StatelessWidget {
                         )
                       : const Icon(Icons.sync),
                   label: Text(
-                    state is HealthPermissionDenied ? '授权并同步' : '同步今日运动数据',
+                    state is HealthPermissionDenied ? '授权并 ${t('home.sync')}' : '${t('home.sync')} 今日 ${t('health.exercise')}数据',
                   ),
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
@@ -169,7 +183,24 @@ class HealthSyncPage extends StatelessWidget {
         if (state is HealthHistoryLoaded) {
           records = state.records;
         } else if (state is HealthSyncSuccess) {
-          return const Center(child: CircularProgressIndicator());
+          // 同步成功后会异步刷新历史；此处展示空态以避免 loading 死循环
+          // 历史刷新完成后 BlocBuilder 会重建到 HealthHistoryLoaded
+        } else if (state is HealthError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.error_outline, size: 56, color: Colors.red.shade300),
+                  const SizedBox(height: 12),
+                  Text(state.message,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.red.shade700)),
+                ],
+              ),
+            ),
+          );
         }
 
         if (records.isEmpty) {
@@ -179,11 +210,11 @@ class HealthSyncPage extends StatelessWidget {
               children: [
                 Icon(Icons.history, size: 64, color: Colors.grey.shade400),
                 const SizedBox(height: 16),
-                Text('暂无同步记录',
+                Text("暂无\${t('home.sync')}记录",
                     style:
                         TextStyle(fontSize: 16, color: Colors.grey.shade600)),
                 const SizedBox(height: 8),
-                Text('点击上方按钮同步今日运动数据',
+                Text("点击上方按钮\${t('home.sync')}今日\${t('health.exercise')}数据",
                     style:
                         TextStyle(fontSize: 14, color: Colors.grey.shade500)),
               ],
@@ -197,6 +228,8 @@ class HealthSyncPage extends StatelessWidget {
           },
           child: ListView.builder(
             padding: const EdgeInsets.all(16),
+            // ignore: deprecated_member_use
+            cacheExtent: 200,
             itemCount: records.length,
             itemBuilder: (context, index) {
               final record = records[index];
@@ -218,7 +251,7 @@ class HealthSyncPage extends StatelessWidget {
                           style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               color: AppTheme.trueQiColor)),
-                      const Text('真气',
+                      Text(t('common.qi'),
                           style: TextStyle(fontSize: 11)),
                     ],
                   ),
@@ -235,13 +268,13 @@ class HealthSyncPage extends StatelessWidget {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('需要健康数据权限'),
-        content: const Text(
-            '同步运动数据需要读取手机健康数据的权限。\n\n请在系统设置中开启"健康"或"Health Connect"的读取权限。'),
+        title: Text('需要健康数据权限'),
+        content: Text(
+            '${t('home.sync')} ${t('health.exercise')}数据需要读取手机健康数据的权限。\n\n请在系统 ${t('settings.title')} 中开启"健康"或"Health Connect"的读取权限。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('暂不开启'),
+            child: Text('暂不开启'),
           ),
           ElevatedButton(
             onPressed: () {
@@ -250,7 +283,62 @@ class HealthSyncPage extends StatelessWidget {
                   .read<HealthBloc>()
                   .add(const RequestHealthPermission());
             },
-            child: const Text('去授权'),
+            child: Text('去授权'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 撤销授权引导 dialog
+  ///
+  /// 健康数据的真正"撤销"必须在系统层完成（HealthKit / Health Connect），
+  /// 应用层无法直接调用 revoke API。本方法跳转系统设置页让用户手动关闭。
+  /// 后端仅清空本地缓存（不入库的 health_records 不删；用户撤销后下次同步会
+  /// 失败，前端 fallback 到 HealthPermissionDenied 提示）。
+  void _showRevokeDialog(BuildContext context) {
+    final platformHint = Platform.isIOS
+        ? 'iOS：请在"健康 App → 共享"中关闭本应用的读取权限'
+        : 'Android：请在"Health Connect → 数据来源与权限"中关闭本应用的读取权限';
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('撤销健康数据授权'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('健康数据的权限由系统统一管理，应用层无法直接撤销。'),
+            const SizedBox(height: 8),
+            Text(platformHint, style: const TextStyle(fontSize: 13)),
+            const SizedBox(height: 8),
+            const Text(
+              '点击"去设置"将打开系统健康设置页；撤销后再次同步将需要重新授权。',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('取消'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await GetIt.I<HealthDeviceService>().openHealthSettings();
+              // 重新探测权限：失败则弹 HealthPermissionDenied 让用户知情
+              final stillGranted = await GetIt.I<HealthDeviceService>().hasPermissions();
+              if (!stillGranted && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('已撤销健康数据权限，下次同步需重新授权'),
+                    backgroundColor: Colors.orange,
+                  ),
+                );
+              }
+            },
+            child: const Text('去设置'),
           ),
         ],
       ),

@@ -1,6 +1,6 @@
 import 'package:dartz/dartz.dart';
 
-import '../models/user_model.dart';
+import '../../data/models/user_model.dart';
 
 /// 认证仓库接口
 /// 

@@ -32,17 +32,4 @@ class TaskApiService {
     final response = await _apiClient.post('/tasks/$taskId/claim');
     return response.data as Map<String, dynamic>;
   }
-
-  /// 获取用户成就
-  Future<List<UserAchievement>> getUserAchievements() async {
-    final response = await _apiClient.get('/tasks/achievements/mine');
-    final data = response.data['data'] as List;
-    return data.map((e) => UserAchievement.fromJson(e)).toList();
-  }
-
-  /// 领取成就奖励
-  Future<Map<String, dynamic>> claimAchievementReward(String achievementId) async {
-    final response = await _apiClient.post('/tasks/achievements/$achievementId/claim');
-    return response.data as Map<String, dynamic>;
-  }
 }

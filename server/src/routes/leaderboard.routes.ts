@@ -16,6 +16,7 @@ router.get('/my-rank', authMiddleware, leaderboardController.getUserRank.bind(le
 router.get('/ranks/true-qi', optionalAuthMiddleware, leaderboardController.getTrueQiRank.bind(leaderboardController));
 router.get('/ranks/steps', optionalAuthMiddleware, leaderboardController.getStepsRank.bind(leaderboardController));
 router.get('/ranks/realm', optionalAuthMiddleware, leaderboardController.getRealmRank.bind(leaderboardController));
+router.get('/realtime', optionalAuthMiddleware, leaderboardController.getRealtimeTop10.bind(leaderboardController));
 router.get('/ranks/my-rank', authMiddleware, leaderboardController.getMyRank.bind(leaderboardController));
 
 export default router;

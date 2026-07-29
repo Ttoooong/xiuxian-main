@@ -57,9 +57,9 @@ describe('VipService', () => {
 
   // ===== getUserVip =====
   describe('getUserVip', () => {
-    it('should return default info when no VIP', () => {
-      const user = createTestUser();
-      const vipInfo = service.getUserVip(user.id);
+    it('should return default info when no VIP', async () => {
+      const user = await createTestUser();
+      const vipInfo = await service.getUserVip(user.id);
 
       expect(vipInfo.level).toBe(0);
       expect(vipInfo.is_valid).toBe(false);
@@ -68,11 +68,11 @@ describe('VipService', () => {
       expect(vipInfo.benefits.qiBonus).toBe(0);
     });
 
-    it('should return VIP info when active', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 1);
+    it('should return VIP info when active', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 1);
 
-      const vipInfo = service.getUserVip(user.id);
+      const vipInfo = await service.getUserVip(user.id);
 
       expect(vipInfo.level).toBe(1);
       expect(vipInfo.is_valid).toBe(true);
@@ -82,15 +82,15 @@ describe('VipService', () => {
       expect(vipInfo.benefits.qiBonus).toBe(0.1);
     });
 
-    it('should return invalid for expired VIP', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 1);
+    it('should return invalid for expired VIP', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 1);
 
       // Manually expire the VIP
       const pastDate = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      db.run('UPDATE user_vip SET expire_at = ? WHERE user_id = ?', [pastDate, user.id]);
+      await db.run('UPDATE user_vip SET expire_at = ? WHERE user_id = ?', [pastDate, user.id]);
 
-      const vipInfo = service.getUserVip(user.id);
+      const vipInfo = await service.getUserVip(user.id);
       expect(vipInfo.is_valid).toBe(false);
       expect(vipInfo.remaining_days).toBe(0);
     });
@@ -98,9 +98,9 @@ describe('VipService', () => {
 
   // ===== purchaseVip =====
   describe('purchaseVip', () => {
-    it('should create VIP with correct duration', () => {
-      const user = createTestUser();
-      const vipInfo = service.purchaseVip(user.id, 1);
+    it('should create VIP with correct duration', async () => {
+      const user = await createTestUser();
+      const vipInfo = await service.purchaseVip(user.id, 1);
 
       expect(vipInfo.level).toBe(1);
       expect(vipInfo.is_valid).toBe(true);
@@ -108,93 +108,93 @@ describe('VipService', () => {
       expect(vipInfo.remaining_days).toBeLessThanOrEqual(30);
     });
 
-    it('should create quarterly VIP', () => {
-      const user = createTestUser();
-      const vipInfo = service.purchaseVip(user.id, 2);
+    it('should create quarterly VIP', async () => {
+      const user = await createTestUser();
+      const vipInfo = await service.purchaseVip(user.id, 2);
 
       expect(vipInfo.level).toBe(2);
       expect(vipInfo.remaining_days).toBeGreaterThanOrEqual(89);
       expect(vipInfo.remaining_days).toBeLessThanOrEqual(90);
     });
 
-    it('should create yearly VIP', () => {
-      const user = createTestUser();
-      const vipInfo = service.purchaseVip(user.id, 3);
+    it('should create yearly VIP', async () => {
+      const user = await createTestUser();
+      const vipInfo = await service.purchaseVip(user.id, 3);
 
       expect(vipInfo.level).toBe(3);
       expect(vipInfo.remaining_days).toBeGreaterThanOrEqual(364);
       expect(vipInfo.remaining_days).toBeLessThanOrEqual(365);
     });
 
-    it('should throw for invalid VIP level', () => {
-      const user = createTestUser();
-      expect(() => service.purchaseVip(user.id, 0)).toThrow('无效的VIP等级');
-      expect(() => service.purchaseVip(user.id, 99)).toThrow('无效的VIP等级');
+    it('should throw for invalid VIP level', async () => {
+      const user = await createTestUser();
+      await expect(service.purchaseVip(user.id, 0)).rejects.toThrow('无效的VIP等级');
+      await expect(service.purchaseVip(user.id, 99)).rejects.toThrow('无效的VIP等级');
     });
   });
 
   // ===== setAutoRenew =====
   describe('setAutoRenew', () => {
-    it('should enable auto-renew', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 1);
+    it('should enable auto-renew', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 1);
 
-      const result = service.setAutoRenew(user.id, true);
+      const result = await service.setAutoRenew(user.id, true);
 
       expect(result.success).toBe(true);
       expect(result.message).toBe('已开启自动续费');
 
-      const vip = db.get('SELECT auto_renew FROM user_vip WHERE user_id = ?', [user.id]) as { auto_renew: number };
+      const vip = await db.get('SELECT auto_renew FROM user_vip WHERE user_id = ?', [user.id]) as { auto_renew: number };
       expect(vip.auto_renew).toBe(1);
     });
 
-    it('should disable auto-renew', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 1);
-      service.setAutoRenew(user.id, true);
+    it('should disable auto-renew', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 1);
+      await service.setAutoRenew(user.id, true);
 
-      const result = service.setAutoRenew(user.id, false);
+      const result = await service.setAutoRenew(user.id, false);
 
       expect(result.success).toBe(true);
       expect(result.message).toBe('已关闭自动续费');
 
-      const vip = db.get('SELECT auto_renew FROM user_vip WHERE user_id = ?', [user.id]) as { auto_renew: number };
+      const vip = await db.get('SELECT auto_renew FROM user_vip WHERE user_id = ?', [user.id]) as { auto_renew: number };
       expect(vip.auto_renew).toBe(0);
     });
 
-    it('should throw when user has no VIP', () => {
-      const user = createTestUser();
-      expect(() => service.setAutoRenew(user.id, true)).toThrow('您还不是VIP会员');
+    it('should throw when user has no VIP', async () => {
+      const user = await createTestUser();
+      await expect(service.setAutoRenew(user.id, true)).rejects.toThrow('您还不是VIP会员');
     });
   });
 
   // ===== cancelVip =====
   describe('cancelVip', () => {
-    it('should deactivate VIP', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 1);
+    it('should deactivate VIP', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 1);
 
-      const result = service.cancelVip(user.id);
+      const result = await service.cancelVip(user.id);
 
       expect(result.success).toBe(true);
       expect(result.message).toBe('VIP已取消');
 
       // VIP record should be removed
-      const vip = db.get('SELECT * FROM user_vip WHERE user_id = ?', [user.id]);
-      expect(vip).toBeUndefined();
+      const vip = await db.get('SELECT * FROM user_vip WHERE user_id = ?', [user.id]);
+      expect(vip).toBeNull();
     });
 
-    it('should throw when user has no VIP', () => {
-      const user = createTestUser();
-      expect(() => service.cancelVip(user.id)).toThrow('您还不是VIP会员');
+    it('should throw when user has no VIP', async () => {
+      const user = await createTestUser();
+      await expect(service.cancelVip(user.id)).rejects.toThrow('您还不是VIP会员');
     });
   });
 
   // ===== getVipBenefits =====
   describe('getVipBenefits', () => {
-    it('should return non-VIP benefits for regular user', () => {
-      const user = createTestUser();
-      const benefits = service.getVipBenefits(user.id);
+    it('should return non-VIP benefits for regular user', async () => {
+      const user = await createTestUser();
+      const benefits = await service.getVipBenefits(user.id);
 
       expect(benefits.qiBonus).toBe(0);
       expect(benefits.skillSlots).toBe(3);
@@ -203,11 +203,11 @@ describe('VipService', () => {
       expect(benefits.exclusiveSkills).toBe(false);
     });
 
-    it('should return level 1 benefits for monthly VIP', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 1);
+    it('should return level 1 benefits for monthly VIP', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 1);
 
-      const benefits = service.getVipBenefits(user.id);
+      const benefits = await service.getVipBenefits(user.id);
 
       expect(benefits.qiBonus).toBe(0.1);
       expect(benefits.skillSlots).toBe(5);
@@ -216,11 +216,11 @@ describe('VipService', () => {
       expect(benefits.exclusiveSkills).toBe(false);
     });
 
-    it('should return level 2 benefits for quarterly VIP', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 2);
+    it('should return level 2 benefits for quarterly VIP', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 2);
 
-      const benefits = service.getVipBenefits(user.id);
+      const benefits = await service.getVipBenefits(user.id);
 
       expect(benefits.qiBonus).toBe(0.15);
       expect(benefits.skillSlots).toBe(7);
@@ -231,56 +231,56 @@ describe('VipService', () => {
 
   // ===== isVip =====
   describe('isVip', () => {
-    it('should return false when no VIP', () => {
-      const user = createTestUser();
-      expect(service.isVip(user.id)).toBe(false);
+    it('should return false when no VIP', async () => {
+      const user = await createTestUser();
+      expect(await service.isVip(user.id)).toBe(false);
     });
 
-    it('should return true when active VIP', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 1);
+    it('should return true when active VIP', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 1);
 
-      expect(service.isVip(user.id)).toBe(true);
+      expect(await service.isVip(user.id)).toBe(true);
     });
 
-    it('should return false when VIP is expired', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 1);
+    it('should return false when VIP is expired', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 1);
 
       // Manually expire
       const pastDate = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-      db.run('UPDATE user_vip SET expire_at = ? WHERE user_id = ?', [pastDate, user.id]);
+      await db.run('UPDATE user_vip SET expire_at = ? WHERE user_id = ?', [pastDate, user.id]);
 
-      expect(service.isVip(user.id)).toBe(false);
+      expect(await service.isVip(user.id)).toBe(false);
     });
   });
 
   // ===== getVipQiBonus =====
   describe('getVipQiBonus', () => {
-    it('should return 0 for non-VIP user', () => {
-      const user = createTestUser();
-      expect(service.getVipQiBonus(user.id)).toBe(0);
+    it('should return 0 for non-VIP user', async () => {
+      const user = await createTestUser();
+      expect(await service.getVipQiBonus(user.id)).toBe(0);
     });
 
-    it('should return 0.1 for monthly VIP', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 1);
+    it('should return 0.1 for monthly VIP', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 1);
 
-      expect(service.getVipQiBonus(user.id)).toBe(0.1);
+      expect(await service.getVipQiBonus(user.id)).toBe(0.1);
     });
 
-    it('should return 0.15 for quarterly VIP', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 2);
+    it('should return 0.15 for quarterly VIP', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 2);
 
-      expect(service.getVipQiBonus(user.id)).toBe(0.15);
+      expect(await service.getVipQiBonus(user.id)).toBe(0.15);
     });
 
-    it('should return 0.2 for yearly VIP', () => {
-      const user = createTestUser();
-      service.purchaseVip(user.id, 3);
+    it('should return 0.2 for yearly VIP', async () => {
+      const user = await createTestUser();
+      await service.purchaseVip(user.id, 3);
 
-      expect(service.getVipQiBonus(user.id)).toBe(0.2);
+      expect(await service.getVipQiBonus(user.id)).toBe(0.2);
     });
   });
 });

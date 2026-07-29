@@ -3,6 +3,8 @@ import 'package:get_it/get_it.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/models/item_model.dart';
 import '../../data/services/item_api_service.dart';
+import '../../../../l10n/translations.dart';
+
 
 /// 法宝页面
 class ArtifactPage extends StatefulWidget {
@@ -88,10 +90,10 @@ class _ArtifactPageState extends State<ArtifactPage> with SingleTickerProviderSt
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('法宝'),
+        title: Text(t('item.tab_artifacts')),
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [
+          tabs:  [
             Tab(text: '商城', icon: Icon(Icons.store)),
             Tab(text: '背包', icon: Icon(Icons.inventory_2)),
           ],
@@ -112,6 +114,8 @@ class _ArtifactPageState extends State<ArtifactPage> with SingleTickerProviderSt
   Widget _buildShopList() {
     return ListView.builder(
       padding: const EdgeInsets.all(12),
+      // ignore: deprecated_member_use
+      cacheExtent: 200,
       itemCount: _shopArtifacts.length,
       itemBuilder: (context, index) {
         final artifact = _shopArtifacts[index];
@@ -180,7 +184,7 @@ class _ArtifactPageState extends State<ArtifactPage> with SingleTickerProviderSt
                       const SizedBox(height: 4),
                       Text(
                         '效果: ${artifact.effectType} +${(artifact.effectValue * 100).toInt()}%',
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: AppTheme.primaryColor,
                           fontSize: 12,
                         ),
@@ -206,7 +210,7 @@ class _ArtifactPageState extends State<ArtifactPage> with SingleTickerProviderSt
                                   if (mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
-                                        content: Text('购买成功！'),
+                                        content: Text('${t('pill.buy')} 成功！'),
                                         backgroundColor: Colors.green,
                                       ),
                                     );
@@ -216,7 +220,7 @@ class _ArtifactPageState extends State<ArtifactPage> with SingleTickerProviderSt
                                   if (mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
-                                        content: Text(result['message'] ?? '购买失败'),
+                                        content: Text(result['message'] ?? '${t('pill.buy')} 失败'),
                                         backgroundColor: Colors.red,
                                       ),
                                     );
@@ -227,7 +231,7 @@ class _ArtifactPageState extends State<ArtifactPage> with SingleTickerProviderSt
                                 backgroundColor: CurrencyHelper.priceColor(artifact.priceCurrency),
                                 padding: const EdgeInsets.symmetric(vertical: 6),
                               ),
-                              child: const Text('购买'),
+                              child: Text(t('pill.buy')),
                             ),
                           ),
                         ],
@@ -252,13 +256,13 @@ class _ArtifactPageState extends State<ArtifactPage> with SingleTickerProviderSt
             Icon(Icons.inventory_2_outlined, size: 80, color: Colors.grey[400]),
             const SizedBox(height: 16),
             Text(
-              '暂无法宝',
+              '暂无 ${t('item.tab_artifacts')}',
               style: TextStyle(color: Colors.grey[600], fontSize: 16),
             ),
             const SizedBox(height: 8),
             ElevatedButton(
               onPressed: () => _tabController.animateTo(0),
-              child: const Text('去商城购买'),
+              child: Text('去商城 ${t('pill.buy')}'),
             ),
           ],
         ),
@@ -267,6 +271,8 @@ class _ArtifactPageState extends State<ArtifactPage> with SingleTickerProviderSt
 
     return ListView.builder(
       padding: const EdgeInsets.all(12),
+      // ignore: deprecated_member_use
+      cacheExtent: 200,
       itemCount: _myArtifacts.length,
       itemBuilder: (context, index) {
         final artifact = _myArtifacts[index];
@@ -325,7 +331,7 @@ class _ArtifactPageState extends State<ArtifactPage> with SingleTickerProviderSt
                         : AppTheme.primaryColor,
                   ),
                   child: Text(
-                    artifact.equipped == 1 ? '卸下' : '装备',
+                    artifact.equipped == 1 ? t('item.unequip') : t('item.equip'),
                   ),
                 ),
               ],

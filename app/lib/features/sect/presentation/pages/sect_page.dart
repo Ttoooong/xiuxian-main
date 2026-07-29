@@ -1,14 +1,23 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
 
+import '../../../../core/di/injection.dart' show getIt;
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/online_avatar.dart';
+import '../../../../core/network/ws_client.dart';
 import '../../data/services/sect_api_service.dart';
 import '../../../chat/data/services/chat_api_service.dart';
 import '../../../chat/presentation/pages/chat_page.dart';
 import '../bloc/sect_bloc.dart';
 import '../bloc/sect_event.dart';
 import '../bloc/sect_state.dart';
+import '../widgets/join_request_submit_sheet.dart';
+import '../pages/my_join_requests_page.dart';
+import '../pages/pending_join_requests_page.dart';
+import '../../../../l10n/translations.dart';
+
 
 /// 宗门页面
 class SectPage extends StatelessWidget {
@@ -16,10 +25,8 @@ class SectPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (_) => SectBloc(
-        sectApiService: GetIt.instance<SectApiService>(),
-      )..add(const LoadMySect()),
+    return BlocProvider.value(
+      value: GetIt.instance<SectBloc>()..add(const LoadMySect()),
       child: const _SectView(),
     );
   }
@@ -69,11 +76,11 @@ class _SectViewState extends State<_SectView>
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('宗门'),
+            title: Text('宗门'),
             bottom: TabBar(
               controller: _tabController,
-              tabs: const [
-                Tab(text: '我的宗门'),
+              tabs:  [
+                Tab(text: '${t('home.tab_profile')} 宗门'),
                 Tab(text: '宗门榜'),
               ],
             ),
@@ -81,6 +88,26 @@ class _SectViewState extends State<_SectView>
               IconButton(
                 icon: const Icon(Icons.search),
                 onPressed: () => _showSearchDialog(context),
+              ),
+              // Plan 2 T4.3：宗门加入申请入口
+              if (mySect != null)
+                IconButton(
+                  tooltip: '待审批申请',
+                  icon: const Icon(Icons.inbox_outlined),
+                  onPressed: () {
+                    Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => PendingJoinRequestsPage(sectId: mySect.id, sectName: mySect.name),
+                    ));
+                  },
+                ),
+              IconButton(
+                tooltip: '我的加入申请',
+                icon: const Icon(Icons.assignment_outlined),
+                onPressed: () {
+                  Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const MyJoinRequestsPage(),
+                  ));
+                },
               ),
             ],
           ),
@@ -96,7 +123,7 @@ class _SectViewState extends State<_SectView>
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => _showCreateSectDialog(context),
             icon: const Icon(Icons.add),
-            label: const Text('创建宗门'),
+            label: Text(t('sect.create')),
           ),
         );
       },
@@ -131,7 +158,7 @@ class _SectViewState extends State<_SectView>
             ElevatedButton(
               onPressed: () =>
                   context.read<SectBloc>().add(const LoadMySect()),
-              child: const Text('重试'),
+              child: Text(t('common.retry')),
             ),
           ],
         ),
@@ -146,7 +173,7 @@ class _SectViewState extends State<_SectView>
             Icon(Icons.group_add, size: 80, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             Text(
-              '你还没有加入宗门',
+              '你还没有 ${t('sect.join')}',
               style: TextStyle(fontSize: 18, color: Colors.grey.shade600),
             ),
             const SizedBox(height: 8),
@@ -253,17 +280,17 @@ class _SectViewState extends State<_SectView>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('宗门总战力',
+            Text('宗门总战力',
                 style: TextStyle(
                     fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildStatItem('总真气', '${sect.totalTrueQi}'),
+                _buildStatItem('总 ${t('common.qi')}', '${sect.totalTrueQi}'),
                 Container(
                     width: 1, height: 40, color: Colors.grey.shade300),
-                _buildStatItem('成员数', '${sect.memberCount}'),
+                _buildStatItem('${t('sect.members')}数', '${sect.memberCount}'),
                 Container(
                     width: 1, height: 40, color: Colors.grey.shade300),
                 _buildStatItem('等级', '${sect.level}'),
@@ -293,7 +320,7 @@ class _SectViewState extends State<_SectView>
       children: [
         ListTile(
           leading: const Icon(Icons.chat),
-          title: const Text('宗门频道'),
+          title: Text('宗门频道'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () async {
             try {
@@ -320,13 +347,13 @@ class _SectViewState extends State<_SectView>
         ),
         ListTile(
           leading: const Icon(Icons.campaign),
-          title: const Text('宗门公告'),
+          title: Text('宗门公告'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _showSectAnnouncements(context, sect),
         ),
         ListTile(
           leading: const Icon(Icons.list),
-          title: const Text('宗门成员'),
+          title: Text('宗门${t('sect.members')}'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
             _showSectMembers(context, sect);
@@ -334,7 +361,7 @@ class _SectViewState extends State<_SectView>
         ),
         ListTile(
           leading: const Icon(Icons.leaderboard),
-          title: const Text('宗门排行'),
+          title: Text('宗门排行'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
             _tabController.animateTo(1);
@@ -343,13 +370,13 @@ class _SectViewState extends State<_SectView>
         const Divider(),
         ListTile(
           leading: const Icon(Icons.exit_to_app, color: Colors.red),
-          title: const Text('离开宗门',
+          title: Text('离开宗门',
               style: TextStyle(color: Colors.red)),
           onTap: () => _showLeaveConfirm(context, sect),
         ),
         ListTile(
           leading: const Icon(Icons.delete_forever, color: Colors.red),
-          title: const Text('解散宗门',
+          title: Text(t('sect.dissolve'),
               style: TextStyle(color: Colors.red)),
           onTap: () => _showDismissConfirm(context, sect),
         ),
@@ -378,6 +405,8 @@ class _SectViewState extends State<_SectView>
       },
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
+        // ignore: deprecated_member_use
+        cacheExtent: 200,
         itemCount: sectList.length,
         itemBuilder: (context, index) {
           final sect = sectList[index];
@@ -437,7 +466,7 @@ class _SectViewState extends State<_SectView>
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('创建宗门'),
+        title: Text(t('sect.create')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -462,13 +491,13 @@ class _SectViewState extends State<_SectView>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('取消'),
+            child: Text(t('common.cancel')),
           ),
           ElevatedButton(
             onPressed: () {
               if (nameController.text.isEmpty) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('请输入宗门名称')),
+                  SnackBar(content: Text('请输入宗门名称')),
                 );
                 return;
               }
@@ -479,7 +508,7 @@ class _SectViewState extends State<_SectView>
                     description: descController.text,
                   ));
             },
-            child: const Text('创建'),
+            child: Text('创建'),
           ),
         ],
       ),
@@ -490,12 +519,12 @@ class _SectViewState extends State<_SectView>
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('确认离开'),
-        content: Text('确定要离开 ${sect.name} 吗？'),
+        title: Text('确认离开'),
+        content: Text('${t('common.confirm')} 要离开 ${sect.name} 吗？'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('取消'),
+            child: Text(t('common.cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
@@ -503,7 +532,7 @@ class _SectViewState extends State<_SectView>
               Navigator.pop(dialogContext);
               context.read<SectBloc>().add(LeaveSect(sect.id));
             },
-            child: const Text('离开'),
+            child: Text('离开'),
           ),
         ],
       ),
@@ -538,12 +567,17 @@ class _SectViewState extends State<_SectView>
                   _buildSectCard(sect),
                   const SizedBox(height: 16),
                   ElevatedButton.icon(
-                    onPressed: () {
+                    onPressed: () async {
+                      // 关闭底部抽屉后再弹出申请表单（保持单 sheet 行为）
                       Navigator.pop(context);
-                      context.read<SectBloc>().add(JoinSect(sect.id));
+                      await JoinRequestSubmitSheet.show(
+                        context,
+                        sectId: sect.id,
+                        sectName: sect.name,
+                      );
                     },
                     icon: const Icon(Icons.group_add),
-                    label: const Text('申请加入'),
+                    label: Text('${t('sect.applications')} 加入'),
                   ),
                 ],
               ),
@@ -556,7 +590,7 @@ class _SectViewState extends State<_SectView>
 
   Widget _buildMemberActions(BuildContext context, Sect sect, SectMember member) {
     if (member.role == 'leader') {
-      return Text('宗主',
+      return Text(t('sect.leader'),
           style: TextStyle(color: AppTheme.realmColor, fontSize: 12));
     }
 
@@ -564,15 +598,15 @@ class _SectViewState extends State<_SectView>
       onSelected: (action) => _handleMemberAction(context, sect, member, action),
       itemBuilder: (ctx) => [
         if (member.role == 'member')
-          const PopupMenuItem(value: 'set_elder', child: Text('设为长老')),
+           PopupMenuItem(value: 'set_elder', child: Text('设为${t('sect.elder')}')),
         if (member.role == 'elder')
-          const PopupMenuItem(value: 'remove_elder', child: Text('取消长老')),
-        const PopupMenuItem(value: 'transfer', child: Text('转让宗主')),
+           PopupMenuItem(value: 'remove_elder', child: Text('${t('common.cancel')}${t('sect.elder')}')),
+         PopupMenuItem(value: 'transfer', child: Text('转让${t('sect.leader')}')),
       ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Text(
-          member.role == 'elder' ? '长老' : '成员',
+          member.role == 'elder' ? t('sect.elder') : t('sect.members'),
           style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
         ),
       ),
@@ -583,13 +617,13 @@ class _SectViewState extends State<_SectView>
       BuildContext context, Sect sect, SectMember member, String action) {
     switch (action) {
       case 'set_elder':
-        _confirmAction(context, '设为长老', '确定将 ${member.nickname} 设为长老？',
+        _confirmAction(context, '设为${t('sect.elder')}', '${t('common.confirm')} 将 ${member.nickname} 设为${t('sect.elder')}？',
             () async {
           try {
             await GetIt.I<SectApiService>().setElder(sect.id, member.userId);
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('操作成功'), backgroundColor: Colors.green));
+                  SnackBar(content: Text('操作成功'), backgroundColor: Colors.green));
               Navigator.pop(context);
               context.read<SectBloc>().add(const LoadMySect());
             }
@@ -602,13 +636,13 @@ class _SectViewState extends State<_SectView>
         });
         break;
       case 'remove_elder':
-        _confirmAction(context, '取消长老', '确定取消 ${member.nickname} 的长老身份？',
+        _confirmAction(context, '${t('common.cancel')}${t('sect.elder')}', '${t('common.confirm')} ${t('common.cancel')} ${member.nickname} 的${t('sect.elder')}身份？',
             () async {
           try {
             await GetIt.I<SectApiService>().removeElder(sect.id, member.userId);
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('操作成功'), backgroundColor: Colors.green));
+                  SnackBar(content: Text('操作成功'), backgroundColor: Colors.green));
               Navigator.pop(context);
               context.read<SectBloc>().add(const LoadMySect());
             }
@@ -622,13 +656,13 @@ class _SectViewState extends State<_SectView>
         break;
       case 'transfer':
         _confirmAction(
-            context, '转让宗主', '确定将宗主转让给 ${member.nickname}？此操作不可撤销！',
+            context, '转让${t('sect.leader')}', '${t('common.confirm')} 将${t('sect.leader')}转让给 ${member.nickname}？此操作不可撤销！',
             () async {
           try {
             await GetIt.I<SectApiService>().transferLeadership(sect.id, member.userId);
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('宗主已转让'), backgroundColor: Colors.green));
+                  SnackBar(content: Text('${t('sect.leader')} 已转让'), backgroundColor: Colors.green));
               Navigator.pop(context);
               context.read<SectBloc>().add(const LoadMySect());
             }
@@ -653,14 +687,14 @@ class _SectViewState extends State<_SectView>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(t('common.cancel')),
           ),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
               onConfirm();
             },
-            child: const Text('确定'),
+            child: Text(t('common.confirm')),
           ),
         ],
       ),
@@ -671,12 +705,12 @@ class _SectViewState extends State<_SectView>
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('解散宗门'),
-        content: Text('确定要解散 ${sect.name} 吗？所有成员将被移除，此操作不可撤销！'),
+        title: Text(t('sect.dissolve')),
+        content: Text('${t('common.confirm')} 要解散 ${sect.name} 吗？所有${t('sect.members')}将被移除，此操作不可撤销！'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(t('common.cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
@@ -686,7 +720,7 @@ class _SectViewState extends State<_SectView>
                 await GetIt.I<SectApiService>().dismissSect(sect.id);
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('宗门已解散'), backgroundColor: Colors.green));
+                      SnackBar(content: Text('宗门已解散'), backgroundColor: Colors.green));
                   context.read<SectBloc>().add(const LoadMySect());
                 }
               } catch (e) {
@@ -696,7 +730,7 @@ class _SectViewState extends State<_SectView>
                 }
               }
             },
-            child: const Text('确认解散', style: TextStyle(color: Colors.white)),
+            child: Text('确认解散', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -734,14 +768,14 @@ class _SectViewState extends State<_SectView>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('宗门公告',
+                      Text('宗门公告',
                           style: TextStyle(
                               fontSize: 20, fontWeight: FontWeight.bold)),
                       TextButton.icon(
                         onPressed: () =>
                             _showCreateAnnouncementDialog(context, sect),
                         icon: const Icon(Icons.add, size: 18),
-                        label: const Text('发布'),
+                        label: Text('发布'),
                       ),
                     ],
                   ),
@@ -780,7 +814,7 @@ class _SectViewState extends State<_SectView>
                                         fontSize: 14)),
                                 const SizedBox(height: 4),
                                 Text(
-                                    '${ann.authorName ?? "未知"} · ${_formatDate(ann.createdAt)}',
+                                    "ann.authorName ?? \"\${t('common.unknown')}\"} · \${_formatDate(ann.createdAt)}",
                                     style: TextStyle(
                                         color: Colors.grey.shade400,
                                         fontSize: 11)),
@@ -803,7 +837,7 @@ class _SectViewState extends State<_SectView>
     showDialog(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('发布公告'),
+        title: Text('发布公告'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -822,11 +856,13 @@ class _SectViewState extends State<_SectView>
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('取消')),
+              child: Text(t('common.cancel'))),
           ElevatedButton(
             onPressed: () async {
               if (titleController.text.trim().isEmpty ||
-                  contentController.text.trim().isEmpty) return;
+                  contentController.text.trim().isEmpty) {
+                return;
+              }
               try {
                 await GetIt.I<ChatApiService>().createAnnouncement(
                     sect.id,
@@ -836,7 +872,7 @@ class _SectViewState extends State<_SectView>
                   Navigator.pop(dialogContext);
                   Navigator.pop(context);
                   ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('公告发布成功')));
+                      SnackBar(content: Text('公告发布成功')));
                 }
               } catch (e) {
                 if (context.mounted) {
@@ -846,7 +882,7 @@ class _SectViewState extends State<_SectView>
                 }
               }
             },
-            child: const Text('发布'),
+            child: Text('发布'),
           ),
         ],
       ),
@@ -864,62 +900,10 @@ class _SectViewState extends State<_SectView>
         minChildSize: 0.3,
         maxChildSize: 0.9,
         expand: false,
-        builder: (context, scrollController) =>
-            FutureBuilder<List<SectMember>>(
-          future: GetIt.instance<SectApiService>().getSectMembers(sect.id),
-          builder: (context, snapshot) {
-            return SingleChildScrollView(
-              controller: scrollController,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                      child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                              color: Colors.grey.shade300,
-                              borderRadius: BorderRadius.circular(2)))),
-                  const SizedBox(height: 16),
-                  Text(
-                      '宗门成员 (${snapshot.data?.length ?? 0})',
-                      style: const TextStyle(
-                          fontSize: 20, fontWeight: FontWeight.bold)),
-                  const SizedBox(height: 16),
-                  if (snapshot.connectionState == ConnectionState.waiting)
-                    const Center(child: CircularProgressIndicator())
-                  else if (!snapshot.hasData || snapshot.data!.isEmpty)
-                    Center(
-                        child: Text('暂无成员',
-                            style: TextStyle(
-                                color: Colors.grey.shade600)))
-                  else
-                    ...snapshot.data!.map((member) => ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: member.role == 'leader'
-                                ? AppTheme.realmColor.withValues(alpha:0.1)
-                                : Colors.grey.shade100,
-                            child: Icon(
-                                member.role == 'leader'
-                                    ? Icons.star
-                                    : Icons.person,
-                                color: member.role == 'leader'
-                                    ? AppTheme.realmColor
-                                    : Colors.grey),
-                          ),
-                          title: Text(member.nickname ?? '未知'),
-                          subtitle: Text(member.role == 'leader'
-                              ? '宗主'
-                              : member.role == 'elder'
-                                  ? '长老'
-                                  : '成员'),
-                          trailing: _buildMemberActions(context, sect, member),
-                        )),
-                ],
-              ),
-            );
-          },
+        builder: (context, scrollController) => _SectMemberList(
+          sect: sect,
+          scrollController: scrollController,
+          buildMemberActions: _buildMemberActions,
         ),
       ),
     );
@@ -969,7 +953,7 @@ class SectSearchDelegate extends SearchDelegate<Sect?> {
 
   Widget _buildSearchResults() {
     if (query.isEmpty) {
-      return const Center(child: Text('请输入搜索关键词'));
+      return Center(child: Text('请输入${t('common.search')}关键词'));
     }
 
     return FutureBuilder<List<Sect>>(
@@ -980,15 +964,17 @@ class SectSearchDelegate extends SearchDelegate<Sect?> {
         }
 
         if (snapshot.hasError) {
-          return Center(child: Text('搜索失败: ${snapshot.error}'));
+          return Center(child: Text('${t('common.search')} 失败: ${snapshot.error}'));
         }
 
         final results = snapshot.data ?? [];
         if (results.isEmpty) {
-          return const Center(child: Text('未找到匹配的宗门'));
+          return  Center(child: Text('未找到匹配的宗门'));
         }
 
         return ListView.builder(
+          // ignore: deprecated_member_use
+          cacheExtent: 200,
           itemCount: results.length,
           itemBuilder: (context, index) {
             final sect = results[index];
@@ -1000,6 +986,116 @@ class SectSearchDelegate extends SearchDelegate<Sect?> {
               onTap: () => close(context, sect),
             );
           },
+        );
+      },
+    );
+  }
+}
+
+/// 宗门成员列表 - 订阅 WsClient 维护在线状态
+class _SectMemberList extends StatefulWidget {
+  final Sect sect;
+  final ScrollController scrollController;
+  final Widget Function(BuildContext, Sect, SectMember) buildMemberActions;
+
+  const _SectMemberList({
+    required this.sect,
+    required this.scrollController,
+    required this.buildMemberActions,
+  });
+
+  @override
+  State<_SectMemberList> createState() => _SectMemberListState();
+}
+
+class _SectMemberListState extends State<_SectMemberList> {
+  StreamSubscription<WsEvent>? _wsSub;
+  final Map<String, bool> _online = <String, bool>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _wsSub = GetIt.I<WsClient>().events.listen((event) {
+      if (event is PresenceChanged) {
+        if (!mounted) return;
+        setState(() {
+          _online[event.userId] = event.online;
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _wsSub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<List<SectMember>>(
+      future: GetIt.instance<SectApiService>().getSectMembers(widget.sect.id),
+      builder: (context, snapshot) {
+        return SingleChildScrollView(
+          controller: widget.scrollController,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                '宗门${t('sect.members')} (${snapshot.data?.length ?? 0})',
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              if (snapshot.connectionState == ConnectionState.waiting)
+                const Center(child: CircularProgressIndicator())
+              else if (!snapshot.hasData || snapshot.data!.isEmpty)
+                Center(
+                  child: Text(
+                    '暂无${t('sect.members')}',
+                    style: TextStyle(color: Colors.grey.shade600),
+                  ),
+                )
+              else
+                ...snapshot.data!.map((member) {
+                  final isOnline = _online[member.userId] ?? false;
+                  return ListTile(
+                    leading: OnlineAvatar(
+                      online: isOnline,
+                      child: CircleAvatar(
+                        backgroundColor: member.role == 'leader'
+                            ? AppTheme.realmColor.withValues(alpha: 0.1)
+                            : Colors.grey.shade100,
+                        child: Icon(
+                          member.role == 'leader' ? Icons.star : Icons.person,
+                          color: member.role == 'leader'
+                              ? AppTheme.realmColor
+                              : Colors.grey,
+                        ),
+                      ),
+                    ),
+                    title: Text(member.nickname ?? t('common.unknown')),
+                    subtitle: Text(member.role == 'leader'
+                        ? t('sect.leader')
+                        : member.role == 'elder'
+                            ? t('sect.elder')
+                            : t('sect.members')),
+                    trailing: widget.buildMemberActions(context, widget.sect, member),
+                  );
+                }),
+            ],
+          ),
         );
       },
     );

@@ -1,9 +1,13 @@
 import 'package:get_it/get_it.dart';
 
-import '../constants/api_constants.dart';
 import '../config/game_config_service.dart';
 import '../network/api_client.dart';
+import '../network/ws_client.dart';
+import '../push/push_service.dart';
 import '../storage/secure_storage.dart';
+import '../presence/presence_api_service.dart';
+import '../theme/theme_cubit.dart';
+import '../theme/text_scale_cubit.dart';
 import '../../features/auth/data/repositories/auth_repository_impl.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
 import '../../features/auth/presentation/bloc/auth_bloc.dart';
@@ -16,6 +20,7 @@ import '../../features/realm/presentation/bloc/realm_bloc.dart';
 import '../../features/heaven_trial/presentation/bloc/heaven_trial_bloc.dart';
 import '../../features/friend/presentation/bloc/friend_bloc.dart';
 import '../../features/sect/presentation/bloc/sect_bloc.dart';
+import '../../features/sect/presentation/bloc/sect_join_request_bloc.dart';
 import '../../features/rank/data/services/rank_api_service.dart';
 import '../../features/trueqi/data/services/true_qi_api_service.dart';
 import '../../features/sect/data/services/sect_api_service.dart';
@@ -30,6 +35,15 @@ import '../../features/item/data/services/item_api_service.dart';
 import '../../features/heaven_trial/data/services/heaven_trial_api_service.dart';
 import '../../features/task/data/services/task_api_service.dart';
 import '../../features/settings/data/services/settings_api_service.dart';
+import '../../features/settings/data/services/gdpr_service.dart';
+import '../../features/moments/data/services/moments_api_service.dart';
+import '../../features/chat/presentation/bloc/chat_list_bloc.dart';
+import '../../features/chat/presentation/bloc/chat_detail_bloc.dart';
+import '../../features/notification/presentation/bloc/notification_bloc.dart';
+import '../../features/moments/presentation/bloc/moments_bloc.dart';
+import '../../features/vip/data/services/vip_api_service.dart';
+import '../../features/vip/presentation/bloc/vip_bloc.dart';
+import '../../features/push/data/services/push_api_service.dart';
 
 /// 全局服务定位器
 final getIt = GetIt.instance;
@@ -38,6 +52,9 @@ final getIt = GetIt.instance;
 Future<void> configureDependencies() async {
   // 核心服务
   _registerCoreServices();
+
+  // WS 客户端（单例，在核心服务之后）
+  _registerWsClient();
 
   // 认证模块
   _registerAuthModule();
@@ -59,6 +76,9 @@ Future<void> configureDependencies() async {
   _registerHeavenTrialModule();
   _registerTaskModule();
   _registerSettingsModule();
+  _registerMomentsModule();
+  _registerVipModule();
+  _registerPushModule();
 }
 
 /// 注册核心服务
@@ -74,6 +94,27 @@ void _registerCoreServices() {
   // 游戏配置 - 单例
   getIt.registerSingleton<GameConfigService>(
     GameConfigService(getIt<ApiClient>()),
+  );
+
+  // 主题模式 - 单例
+  getIt.registerLazySingleton<ThemeCubit>(() => ThemeCubit());
+
+  // 文字缩放 cubit（T2.5 大字体调试）
+  getIt.registerLazySingleton<TextScaleCubit>(() => TextScaleCubit());
+}
+
+/// 注册 WebSocket 客户端
+void _registerWsClient() {
+  getIt.registerSingleton<WsClient>(WsClient.instance);
+
+  // Presence API 服务
+  getIt.registerLazySingleton<PresenceApiService>(
+    () => PresenceApiService(getIt<ApiClient>()),
+  );
+
+  // Moments API 服务
+  getIt.registerLazySingleton<MomentsApiService>(
+    () => MomentsApiService(getIt<ApiClient>()),
   );
 }
 
@@ -100,6 +141,8 @@ void _registerHomeModule() {
       authBloc: getIt<AuthBloc>(),
       notificationApiService: getIt<NotificationApiService>(),
       realmApiService: getIt<RealmApiService>(),
+      itemApiService: getIt<ItemApiService>(),
+      apiClient: getIt<ApiClient>(),
     ),
   );
 }
@@ -153,6 +196,14 @@ void _registerSectModule() {
   getIt.registerFactory<SectBloc>(
     () => SectBloc(sectApiService: getIt<SectApiService>()),
   );
+
+  // Plan 2 T4.3：加入申请 BLoC 全局唯一（需永久订阅 WS 实时推送）
+  getIt.registerLazySingleton<SectJoinRequestBloc>(
+    () => SectJoinRequestBloc(
+      apiService: getIt<SectApiService>(),
+      wsClient: getIt<WsClient>(),
+    ),
+  );
 }
 
 /// 注册技能模块
@@ -192,12 +243,43 @@ void _registerNotificationModule() {
   getIt.registerLazySingleton<NotificationApiService>(
     () => NotificationApiService(getIt<ApiClient>()),
   );
+
+  getIt.registerFactory<NotificationBloc>(
+    () => NotificationBloc(
+      apiService: getIt<NotificationApiService>(),
+      wsClient: getIt<WsClient>(),
+    ),
+  );
+}
+
+/// 注册道友动态模块
+void _registerMomentsModule() {
+  getIt.registerFactory<MomentsBloc>(
+    () => MomentsBloc(
+      apiService: getIt<MomentsApiService>(),
+      wsClient: getIt<WsClient>(),
+    ),
+  );
 }
 
 /// 注册聊天模块
 void _registerChatModule() {
   getIt.registerLazySingleton<ChatApiService>(
     () => ChatApiService(getIt<ApiClient>()),
+  );
+
+  getIt.registerFactory<ChatListBloc>(
+    () => ChatListBloc(
+      apiService: getIt<ChatApiService>(),
+      wsClient: getIt<WsClient>(),
+    ),
+  );
+
+  getIt.registerFactory<ChatDetailBloc>(
+    () => ChatDetailBloc(
+      apiService: getIt<ChatApiService>(),
+      wsClient: getIt<WsClient>(),
+    ),
   );
 }
 
@@ -237,9 +319,32 @@ void _registerTaskModule() {
   );
 }
 
+/// 注册VIP模块
+void _registerVipModule() {
+  getIt.registerLazySingleton<VipApiService>(
+    () => VipApiService(getIt<ApiClient>()),
+  );
+
+  getIt.registerFactory<VipBloc>(
+    () => VipBloc(getIt<VipApiService>()),
+  );
+}
 /// 注册设置模块
 void _registerSettingsModule() {
   getIt.registerLazySingleton<SettingsApiService>(
     () => SettingsApiService(getIt<ApiClient>()),
+  );
+  getIt.registerLazySingleton<GdprService>(
+    () => GdprService(getIt<ApiClient>()),
+  );
+}
+
+/// 注册推送模块（T5）
+void _registerPushModule() {
+  getIt.registerLazySingleton<PushApiService>(
+    () => PushApiService(getIt<ApiClient>()),
+  );
+  getIt.registerLazySingleton<PushService>(
+    () => PushService(getIt<PushApiService>()),
   );
 }

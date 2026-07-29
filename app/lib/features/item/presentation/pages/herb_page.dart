@@ -3,6 +3,8 @@ import 'package:get_it/get_it.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/models/item_model.dart';
 import '../../data/services/item_api_service.dart';
+import '../../../../l10n/translations.dart';
+
 
 /// 药材页面
 class HerbPage extends StatefulWidget {
@@ -88,10 +90,10 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('药材'),
+        title: Text('药材'),
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [
+          tabs:  [
             Tab(text: '商城', icon: Icon(Icons.store)),
             Tab(text: '背包', icon: Icon(Icons.inventory_2)),
           ],
@@ -112,6 +114,8 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
   Widget _buildShopList() {
     return ListView.builder(
       padding: const EdgeInsets.all(12),
+      // ignore: deprecated_member_use
+      cacheExtent: 200,
       itemCount: _shopHerbs.length,
       itemBuilder: (context, index) {
         final herb = _shopHerbs[index];
@@ -198,7 +202,7 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
                                   if (mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
-                                        content: Text('购买成功！'),
+                                        content: Text('${t('pill.buy')} 成功！'),
                                         backgroundColor: Colors.green,
                                       ),
                                     );
@@ -208,7 +212,7 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
                                   if (mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
-                                        content: Text(result['message'] ?? '购买失败'),
+                                        content: Text(result['message'] ?? '${t('pill.buy')} 失败'),
                                         backgroundColor: Colors.red,
                                       ),
                                     );
@@ -219,7 +223,7 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
                                 backgroundColor: CurrencyHelper.priceColor(herb.priceCurrency),
                                 padding: const EdgeInsets.symmetric(vertical: 6),
                               ),
-                              child: const Text('购买'),
+                              child: Text(t('pill.buy')),
                             ),
                           ),
                         ],
@@ -250,7 +254,7 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
             const SizedBox(height: 8),
             ElevatedButton(
               onPressed: () => _tabController.animateTo(0),
-              child: const Text('去商城购买'),
+              child: Text('去商城 ${t('pill.buy')}'),
             ),
           ],
         ),
@@ -259,6 +263,8 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
 
     return ListView.builder(
       padding: const EdgeInsets.all(12),
+      // ignore: deprecated_member_use
+      cacheExtent: 200,
       itemCount: _myHerbs.length,
       itemBuilder: (context, index) {
         final herb = _myHerbs[index];
@@ -338,10 +344,11 @@ class _HerbPageState extends State<HerbPage> with SingleTickerProviderStateMixin
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                       ),
-                      child: const Text('使用', style: TextStyle(fontSize: 12)),
+                      child: Text('使用', style: TextStyle(fontSize: 12)),
                     ),
                   ],
                 ),
+              ],
             ),
           ),
         );

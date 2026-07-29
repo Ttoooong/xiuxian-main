@@ -2,8 +2,8 @@ import { sectRepository, Sect, SectMember, CreateSectData } from '../models/sect
 import { userRepository } from '../models/user.repository';
 import { messageRepository } from '../models/message.repository';
 import { SECT_CONFIG, SectLevel, REALM_NAMES } from '../types';
+import { withTransaction } from '../models/database';
 import { ValidationError, NotFoundError, ConflictError, ForbiddenError } from '../utils/errors';
-import db, { withTransactionSync } from '../models/database';
 
 export interface SectInfo extends Sect {
   leader_name?: string;
@@ -29,13 +29,13 @@ export interface JoinSectResult {
 
 export class SectService {
   // 创建宗门
-  createSect(data: CreateSectData): CreateSectResult {
-    const existingSect = sectRepository.getUserSect(data.leader_id);
+  async createSect(data: CreateSectData): Promise<CreateSectResult> {
+    const existingSect = await sectRepository.getUserSect(data.leader_id);
     if (existingSect) {
       throw new ConflictError('您已加入宗门，无法创建新宗门');
     }
 
-    const cultivation = userRepository.getCultivation(data.leader_id);
+    const cultivation = await userRepository.getCultivation(data.leader_id);
     if (!cultivation) {
       throw new NotFoundError('用户修仙数据不存在');
     }
@@ -45,68 +45,96 @@ export class SectService {
       throw new ValidationError(`创建宗门需要 ${requiredQi} 真气，当前真气不足`);
     }
 
-    let sect: any;
-    withTransactionSync(() => {
+    let sect: Sect | null = null;
+    await withTransaction(async (tx) => {
       // 名称唯一性检查放在事务内，防止 TOCTOU 竞争
-      const existing = sectRepository.findByName(data.name);
+      const existing = (await tx.get(
+        'SELECT * FROM sects WHERE name = ?',
+        [data.name]
+      )) as Sect | null;
       if (existing) {
         throw new ConflictError('宗门名称已存在');
       }
 
-      sect = sectRepository.create(data);
-      // 只从 total_qi 扣除，current_qi 按比例减少（避免 current_qi 被"打折"扣除）
+      // 内部直接执行事务性创建
+      const { v4: uuidv4 } = await import('uuid');
+      const id = uuidv4();
+      const now = new Date().toISOString();
+      await tx.run(
+        `INSERT INTO sects (id, name, description, leader_id, level, total_qi, member_count, max_members, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 1, 0, 1, 50, ?, ?)`,
+        [id, data.name, data.description || null, data.leader_id, now, now]
+      );
+      await tx.run(
+        `INSERT INTO sect_members (id, sect_id, user_id, role, joined_at)
+         VALUES (?, ?, ?, 'leader', ?)`,
+        [uuidv4(), id, data.leader_id, now]
+      );
+
       const qiDeducted = Math.min(requiredQi, cultivation.total_qi);
-      userRepository.updateCultivation(data.leader_id, {
-        total_qi: Math.max(0, cultivation.total_qi - qiDeducted),
-        current_qi: Math.max(0, cultivation.current_qi - qiDeducted),
-      });
+      await tx.run(
+        `UPDATE user_cultivation
+         SET total_qi = ?, current_qi = ?
+         WHERE user_id = ?`,
+        [
+          Math.max(0, cultivation.total_qi - qiDeducted),
+          Math.max(0, cultivation.current_qi - qiDeducted),
+          data.leader_id,
+        ]
+      );
+
+      sect = (await tx.get('SELECT * FROM sects WHERE id = ?', [id])) as Sect;
     });
 
     return {
-      sect: this.getSectInfo(sect),
-      message: `宗门「${sect.name}」创建成功！`,
+      sect: await this.getSectInfo(sect!),
+      message: `宗门「${sect!.name}」创建成功！`,
     };
   }
 
   // 获取宗门详情
-  getSect(sectId: string): SectInfo {
-    const sect = sectRepository.findById(sectId);
+  async getSect(sectId: string): Promise<SectInfo> {
+    const sect = await sectRepository.findById(sectId);
     if (!sect) {
       throw new NotFoundError('宗门不存在');
     }
-    return this.getSectInfo(sect);
+    return await this.getSectInfo(sect);
   }
 
   // 获取宗门列表
-  getSectList(limit: number = 20, offset: number = 0): { sects: SectInfo[]; total: number } {
-    const sects = sectRepository.findAll(limit, offset);
-    const total = sectRepository.count();
+  async getSectList(limit: number = 20, offset: number = 0): Promise<{ sects: SectInfo[]; total: number }> {
+    const sects = await sectRepository.findAll(limit, offset);
+    const total = await sectRepository.count();
+
+    const sectsWithInfo = await Promise.all(
+      sects.map(s => this.getSectInfo(s))
+    );
 
     return {
-      sects: sects.map(s => this.getSectInfo(s)),
+      sects: sectsWithInfo,
       total,
     };
   }
 
   // 搜索宗门
-  searchSects(keyword: string): SectInfo[] {
-    const sects = sectRepository.search(keyword);
-    return sects.map(s => this.getSectInfo(s));
+  async searchSects(keyword: string): Promise<SectInfo[]> {
+    const sects = await sectRepository.search(keyword);
+    return await Promise.all(sects.map(s => this.getSectInfo(s)));
   }
 
   // 加入宗门
-  joinSect(sectId: string, userId: string): JoinSectResult {
-    const sect = sectRepository.findById(sectId);
+  async joinSect(sectId: string, userId: string): Promise<JoinSectResult> {
+    const sect = await sectRepository.findById(sectId);
     if (!sect) {
       throw new NotFoundError('宗门不存在');
     }
 
-    const existingSect = sectRepository.getUserSect(userId);
+    const existingSect = await sectRepository.getUserSect(userId);
     if (existingSect) {
       throw new ConflictError('您已加入宗门，请先退出当前宗门');
     }
 
-    const member = sectRepository.joinSect(sectId, userId);
+    const member = await sectRepository.joinSect(sectId, userId);
 
     return {
       member,
@@ -116,16 +144,33 @@ export class SectService {
   }
 
   // 退出宗门
-  leaveSect(userId: string): { success: boolean; message: string } {
-    const userSect = sectRepository.getUserSect(userId);
+  async leaveSect(userId: string): Promise<{ success: boolean; message: string }> {
+    const userSect = await sectRepository.getUserSect(userId);
     if (!userSect) {
       throw new ConflictError('您没有加入任何宗门');
     }
 
-    withTransactionSync(() => {
-      sectRepository.leaveSectInternal(userSect.sect.id, userId);
-      // 同步清理宗门聊天室成员
-      messageRepository.removeSectRoomMember(userSect.sect.id, userId);
+    await withTransaction(async (tx) => {
+      const member = (await tx.get(
+        'SELECT * FROM sect_members WHERE sect_id = ? AND user_id = ?',
+        [userSect.sect.id, userId]
+      )) as SectMember | undefined;
+      if (!member) throw new Error('您不是该宗门成员');
+      if (member.role === 'leader') throw new Error('掌门不能退出宗门，请先转让掌门之位');
+
+      const result = await tx.run(
+        'DELETE FROM sect_members WHERE sect_id = ? AND user_id = ?',
+        [userSect.sect.id, userId]
+      );
+
+      if (result.changes > 0) {
+        await tx.run(
+          'UPDATE sects SET member_count = GREATEST(0, member_count - 1) WHERE id = ?',
+          [userSect.sect.id]
+        );
+      }
+
+      await messageRepository.removeSectRoomMember(userSect.sect.id, userId);
     });
 
     return {
@@ -135,17 +180,16 @@ export class SectService {
   }
 
   // 获取用户宗门信息
-  getUserSect(userId: string): { sect: SectInfo; member: MemberInfo } | null {
-    const userSect = sectRepository.getUserSect(userId);
+  async getUserSect(userId: string): Promise<{ sect: SectInfo; member: MemberInfo } | null> {
+    const userSect = await sectRepository.getUserSect(userId);
     if (!userSect) return null;
 
-    const members = sectRepository.getMembers(userSect.sect.id);
+    const members = await sectRepository.getMembers(userSect.sect.id);
     const memberInfo = members.find(m => m.user_id === userId);
     if (!memberInfo) return null;
 
-    // REALM_NAMES imported at top
     return {
-      sect: this.getSectInfo(userSect.sect),
+      sect: await this.getSectInfo(userSect.sect),
       member: {
         ...memberInfo,
         realm_name: REALM_NAMES[memberInfo.realm_level] || '未知',
@@ -154,14 +198,13 @@ export class SectService {
   }
 
   // 获取宗门成员列表
-  getSectMembers(sectId: string): MemberInfo[] {
-    const sect = sectRepository.findById(sectId);
+  async getSectMembers(sectId: string): Promise<MemberInfo[]> {
+    const sect = await sectRepository.findById(sectId);
     if (!sect) {
       throw new NotFoundError('宗门不存在');
     }
 
-    const members = sectRepository.getMembers(sectId);
-    // REALM_NAMES imported at top
+    const members = await sectRepository.getMembers(sectId);
 
     return members.map(m => ({
       ...m,
@@ -170,72 +213,86 @@ export class SectService {
   }
 
   // 设置长老
-  setElder(sectId: string, userId: string, operatorId: string): { success: boolean; message: string } {
-    return withTransactionSync(() => {
-      const sect = sectRepository.findById(sectId);
+  async setElder(sectId: string, userId: string, operatorId: string): Promise<{ success: boolean; message: string }> {
+    return await withTransaction(async (tx) => {
+      const sect = (await tx.get('SELECT * FROM sects WHERE id = ?', [sectId])) as Sect | null;
       if (!sect) throw new NotFoundError('宗门不存在');
       if (sect.leader_id !== operatorId) throw new ForbiddenError('只有掌门可以设置长老');
 
-      const success = sectRepository.updateMemberRole(sectId, userId, 'elder');
-      if (!success) throw new ConflictError('设置长老失败');
+      const result = await tx.run(
+        `UPDATE sect_members SET role = ? WHERE sect_id = ? AND user_id = ? AND role != 'leader'`,
+        ['elder', sectId, userId]
+      );
+      if (result.changes === 0) throw new ConflictError('设置长老失败');
 
       return { success: true, message: '已将该成员设为长老' };
     });
   }
 
   // 移除长老
-  removeElder(sectId: string, userId: string, operatorId: string): { success: boolean; message: string } {
-    return withTransactionSync(() => {
-      const sect = sectRepository.findById(sectId);
+  async removeElder(sectId: string, userId: string, operatorId: string): Promise<{ success: boolean; message: string }> {
+    return await withTransaction(async (tx) => {
+      const sect = (await tx.get('SELECT * FROM sects WHERE id = ?', [sectId])) as Sect | null;
       if (!sect) throw new NotFoundError('宗门不存在');
       if (sect.leader_id !== operatorId) throw new ForbiddenError('只有掌门可以移除长老');
 
-      const success = sectRepository.updateMemberRole(sectId, userId, 'member');
-      if (!success) throw new ConflictError('移除长老失败');
+      const result = await tx.run(
+        `UPDATE sect_members SET role = ? WHERE sect_id = ? AND user_id = ? AND role != 'leader'`,
+        ['member', sectId, userId]
+      );
+      if (result.changes === 0) throw new ConflictError('移除长老失败');
 
       return { success: true, message: '已移除该成员长老职位' };
     });
   }
 
   // 转让掌门
-  transferLeadership(sectId: string, toUserId: string, fromUserId: string): { success: boolean; message: string } {
-    return withTransactionSync(() => {
-      const sect = sectRepository.findById(sectId);
+  async transferLeadership(sectId: string, toUserId: string, fromUserId: string): Promise<{ success: boolean; message: string }> {
+    return await withTransaction(async (tx) => {
+      const sect = (await tx.get('SELECT * FROM sects WHERE id = ?', [sectId])) as Sect | null;
       if (!sect) throw new NotFoundError('宗门不存在');
       if (sect.leader_id !== fromUserId) throw new ForbiddenError('只有掌门可以转让宗门');
 
-      // 验证目标用户是宗门成员（事务内，防止 TOCTOU 竞态）
-      const members = sectRepository.getMembers(sectId);
-      const targetMember = members.find(m => m.user_id === toUserId);
+      const targetMember = (await tx.get(
+        'SELECT * FROM sect_members WHERE sect_id = ? AND user_id = ?',
+        [sectId, toUserId]
+      )) as SectMember | undefined;
       if (!targetMember) throw new NotFoundError('目标用户不是宗门成员');
 
-      sectRepository.transferLeadershipInternal(sectId, fromUserId, toUserId);
+      if (fromUserId !== toUserId) {
+        await tx.run(`UPDATE sect_members SET role = 'member' WHERE sect_id = ? AND user_id = ?`, [sectId, fromUserId]);
+        await tx.run(`UPDATE sect_members SET role = 'leader' WHERE sect_id = ? AND user_id = ?`, [sectId, toUserId]);
+        await tx.run(`UPDATE sects SET leader_id = ? WHERE id = ?`, [toUserId, sectId]);
+      }
       return { success: true, message: '掌门之位已成功转让' };
     });
   }
 
   // 解散宗门
-  dismissSect(sectId: string, userId: string): { success: boolean; message: string } {
-    return withTransactionSync(() => {
-      const sect = sectRepository.findById(sectId);
+  async dismissSect(sectId: string, userId: string): Promise<{ success: boolean; message: string }> {
+    return await withTransaction(async (tx) => {
+      const sect = (await tx.get('SELECT * FROM sects WHERE id = ?', [sectId])) as Sect | null;
       if (!sect) throw new NotFoundError('宗门不存在');
       if (sect.leader_id !== userId) throw new ForbiddenError('只有掌门可以解散宗门');
 
-      const members = sectRepository.getMembers(sectId);
+      const members = (await tx.all(
+        'SELECT user_id FROM sect_members WHERE sect_id = ?',
+        [sectId]
+      )) as { user_id: string }[];
       for (const member of members) {
-        messageRepository.removeSectRoomMember(sectId, member.user_id);
+        await messageRepository.removeSectRoomMember(sectId, member.user_id);
       }
-      db.prepare('DELETE FROM sect_members WHERE sect_id = ?').run(sectId);
-      sectRepository.delete(sectId);
+      await tx.run('DELETE FROM sect_members WHERE sect_id = ?', [sectId]);
+      await tx.run('DELETE FROM sects WHERE id = ?', [sectId]);
 
       return { success: true, message: `宗门「${sect.name}」已解散` };
     });
   }
 
   // 升级宗门
-  upgradeSect(sectId: string, userId: string): { success: boolean; message: string; newLevel: number } {
-    return withTransactionSync(() => {
-      const sect = sectRepository.findById(sectId);
+  async upgradeSect(sectId: string, userId: string): Promise<{ success: boolean; message: string; newLevel: number }> {
+    return await withTransaction(async (tx) => {
+      const sect = (await tx.get('SELECT * FROM sects WHERE id = ?', [sectId])) as Sect | null;
       if (!sect) throw new NotFoundError('宗门不存在');
       if (sect.leader_id !== userId) throw new ForbiddenError('只有掌门可以升级宗门');
 
@@ -245,17 +302,27 @@ export class SectService {
         throw new ValidationError('宗门已达最高等级');
       }
 
-      sectRepository.updateTotalQi(sectId);
-      const updatedSect = sectRepository.findById(sectId)!;
+      // 重新计算总真气
+      await tx.run(
+        `UPDATE sects SET total_qi = (
+           SELECT COALESCE(SUM(uc.total_qi), 0)
+           FROM sect_members sm
+           JOIN user_cultivation uc ON sm.user_id = uc.user_id
+           WHERE sm.sect_id = ?
+         )
+         WHERE id = ?`,
+        [sectId, sectId]
+      );
+      const updatedSect = (await tx.get('SELECT * FROM sects WHERE id = ?', [sectId])) as Sect;
 
       if (updatedSect.total_qi < nextConfig.requiredQi) {
         throw new ValidationError(`宗门总真气不足，需要 ${nextConfig.requiredQi}，当前 ${updatedSect.total_qi}`);
       }
 
-      sectRepository.update(sectId, {
-        level: nextLevel,
-        max_members: nextConfig.maxMembers,
-      });
+      await tx.run(
+        `UPDATE sects SET level = ?, max_members = ?, updated_at = ? WHERE id = ?`,
+        [nextLevel, nextConfig.maxMembers, new Date().toISOString(), sectId]
+      );
 
       return {
         success: true,
@@ -266,24 +333,26 @@ export class SectService {
   }
 
   // 更新宗门真气
-  updateSectQi(sectId: string): void {
-    sectRepository.updateTotalQi(sectId);
+  async updateSectQi(sectId: string): Promise<void> {
+    await sectRepository.updateTotalQi(sectId);
   }
 
   // 获取宗门排行榜
-  getLeaderboard(limit: number = 100): any[] {
-    const sects = sectRepository.getLeaderboard(limit);
-    return sects.map(s => {
-      const info = this.getSectInfo(s);
-      return {
+  async getLeaderboard(limit: number = 100): Promise<any[]> {
+    const sects = await sectRepository.getLeaderboard(limit);
+    const results: any[] = [];
+    for (const s of sects) {
+      const info = await this.getSectInfo(s);
+      results.push({
         rank: s.rank,
         sect_id: info.id,
         sect_name: info.name,
         level: info.level,
         total_true_qi: info.total_qi,
         member_count: info.member_count,
-      };
-    });
+      });
+    }
+    return results;
   }
 
   // 获取宗门等级配置
@@ -292,10 +361,10 @@ export class SectService {
   }
 
   // 私有方法：获取宗门详细信息
-  private getSectInfo(sect: Sect): SectInfo {
+  private async getSectInfo(sect: Sect): Promise<SectInfo> {
     let leaderName: string | undefined;
     if (sect.leader_id) {
-      const leader = userRepository.findById(sect.leader_id);
+      const leader = await userRepository.findById(sect.leader_id);
       leaderName = leader?.nickname || leader?.username;
     }
     // 将 total_qi 映射为 total_true_qi 以匹配前端期望

@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import { authController } from '../controllers/auth.controller';
 import { authMiddleware } from '../middleware/auth.middleware';
 import { authRateLimiter, strictRateLimiter } from '../middleware/rate-limiter';
+import { hmacSignature } from '../middleware/hmac.middleware';
 import { validate, registerSchema, loginSchema, updateUserSchema, refreshTokenSchema, resetPasswordSchema } from '../validators';
 import Joi from 'joi';
 
@@ -17,9 +18,10 @@ const changePasswordSchema = Joi.object({
   old_password: Joi.string().required().messages({
     'any.required': '请输入当前密码',
   }),
-  new_password: Joi.string().min(6).max(100).required().messages({
+  new_password: Joi.string().min(8).max(100).pattern(/^(?=.*[A-Za-z])(?=.*\d).{8,}$/).required().messages({
     'string.min': '新密码至少 {#limit} 个字符',
     'string.max': '新密码最多 {#limit} 个字符',
+    'string.pattern.base': '新密码必须包含字母和数字',
     'any.required': '请输入新密码',
   }),
 }).options({ stripUnknown: true });
@@ -29,9 +31,9 @@ import { tokenBlacklistRepository } from '../models/token-blacklist.repository';
 
 const router = Router();
 
-// 公开路由 - 使用限流
-router.post('/register', authRateLimiter, validate(registerSchema), authController.register.bind(authController));
-router.post('/login', authRateLimiter, validate(loginSchema), authController.login.bind(authController));
+// 公开路由 - 使用限流 + HMAC 签名校验（防重放/篡改）
+router.post('/register', authRateLimiter, hmacSignature, validate(registerSchema), authController.register.bind(authController));
+router.post('/login', authRateLimiter, hmacSignature, validate(loginSchema), authController.login.bind(authController));
 router.post('/refresh-token', authRateLimiter, validate(refreshTokenSchema), authController.refreshToken.bind(authController));
 
 // 短信验证码 - 忘记密码
@@ -56,11 +58,11 @@ router.post('/sms/reset-password', strictRateLimiter, validate(resetPasswordSche
 });
 
 // 修改密码（已登录）
-router.put('/password', authMiddleware, validate(changePasswordSchema), async (req: Request, res: Response, next: NextFunction) => {
+router.put('/password', authMiddleware, hmacSignature, validate(changePasswordSchema), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const userId = req.userId!;
     const { old_password, new_password } = req.body;
-    const user = userRepository.findById(userId);
+    const user = await userRepository.findById(userId);
     if (!user) {
       return res.status(404).json({ code: 404, message: '用户不存在', timestamp: Date.now() });
     }
@@ -69,9 +71,9 @@ router.put('/password', authMiddleware, validate(changePasswordSchema), async (r
       return res.status(400).json({ code: 400, message: '当前密码错误', timestamp: Date.now() });
     }
     const passwordHash = await bcrypt.hash(new_password, 10);
-    userRepository.updatePassword(userId, passwordHash);
+    await userRepository.updatePassword(userId, passwordHash);
     // 密码变更后废除该用户所有已有 token
-    tokenBlacklistRepository.revokeUserTokens(userId);
+    await tokenBlacklistRepository.revokeUserTokens(userId);
     res.json({ code: 0, message: '密码修改成功', timestamp: Date.now() });
   } catch (error) {
     next(error);

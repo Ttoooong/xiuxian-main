@@ -2,37 +2,43 @@ import { settingsRepository, UserSettings, UpdateSettingsData } from '../models/
 
 export class SettingsService {
   // 获取用户设置
-  getUserSettings(userId: string): UserSettings {
-    return settingsRepository.getUserSettings(userId);
+  async getUserSettings(userId: string): Promise<UserSettings> {
+    return await settingsRepository.getUserSettings(userId);
   }
 
   // 更新用户设置
-  updateSettings(userId: string, data: UpdateSettingsData): UserSettings {
-    return settingsRepository.updateSettings(userId, data);
+  async updateSettings(userId: string, data: UpdateSettingsData): Promise<UserSettings> {
+    return await settingsRepository.updateSettings(userId, data);
   }
 
   // 重置为默认设置
-  resetToDefault(userId: string): { settings: UserSettings; message: string } {
-    const settings = settingsRepository.resetToDefault(userId);
+  async resetToDefault(userId: string): Promise<{ settings: UserSettings; message: string }> {
+    const settings = await settingsRepository.resetToDefault(userId);
     return { settings, message: '设置已重置为默认值' };
   }
 
   // 检查是否允许天劫提醒
-  shouldNotifyTribulation(userId: string): boolean {
-    const settings = settingsRepository.getUserSettings(userId);
+  async shouldNotifyTribulation(userId: string): Promise<boolean> {
+    const settings = await settingsRepository.getUserSettings(userId);
     return settings.notification_enabled === 1 && settings.tribulation_reminder === 1;
   }
 
   // 检查是否允许好友请求通知
-  shouldNotifyFriendRequest(userId: string): boolean {
-    const settings = settingsRepository.getUserSettings(userId);
+  async shouldNotifyFriendRequest(userId: string): Promise<boolean> {
+    const settings = await settingsRepository.getUserSettings(userId);
     return settings.notification_enabled === 1 && settings.friend_request_notify === 1;
   }
 
   // 检查是否允许宗门邀请通知
-  shouldNotifySectInvite(userId: string): boolean {
-    const settings = settingsRepository.getUserSettings(userId);
+  async shouldNotifySectInvite(userId: string): Promise<boolean> {
+    const settings = await settingsRepository.getUserSettings(userId);
     return settings.notification_enabled === 1 && settings.sect_invite_notify === 1;
+  }
+
+  // 检查是否允许营销推送（T5.5：独立于系统通知总开关，营销类需单独授权）
+  async shouldSendMarketing(userId: string): Promise<boolean> {
+    const settings = await settingsRepository.getUserSettings(userId);
+    return settings.notification_enabled === 1 && settings.marketing_push === 1;
   }
 }
 

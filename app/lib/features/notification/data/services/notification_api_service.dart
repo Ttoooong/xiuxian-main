@@ -8,26 +8,60 @@ class NotificationApiService {
 
   NotificationApiService(this._apiClient);
 
-  Future<NotificationListResult> getNotifications({int limit = 50, int offset = 0}) async {
+  Future<NotificationListResult> getNotifications({
+    int limit = 50,
+    int offset = 0,
+    String? category,
+  }) async {
     final response = await _apiClient.get('/notifications', queryParameters: {
       'limit': limit,
       'offset': offset,
+      if (category != null) 'category': category,
     });
     return NotificationListResult.fromJson(response.data['data']);
   }
 
-  Future<int> getUnreadCount() async {
-    final response = await _apiClient.get('/notifications/unread-count');
-    return response.data['data']['unread_count'] as int;
+  Future<int> getUnreadCount({String? category}) async {
+    final response = await _apiClient.get('/notifications/unread-count', queryParameters: {
+      if (category != null) 'category': category,
+    });
+    return _parseIntField(response.data['data'], 'unread_count');
+  }
+
+  Future<Map<String, int>> getUnreadCountByCategory() async {
+    final response = await _apiClient.get('/notifications/unread-count/by-category');
+    final data = response.data['data'];
+    if (data is! Map) return {'all': 0};
+    final map = <String, int>{};
+    data.forEach((key, value) {
+      map[key.toString()] = _toInt(value);
+    });
+    return map;
   }
 
   Future<void> markAsRead(String notificationId) async {
     await _apiClient.put('/notifications/$notificationId/read');
   }
 
-  Future<int> markAllAsRead() async {
-    final response = await _apiClient.put('/notifications/read-all');
-    return response.data['data']['count'] as int;
+  Future<int> markAllAsRead({String? category}) async {
+    final response = await _apiClient.put('/notifications/read-all',
+        queryParameters: category != null ? {'category': category} : null);
+    return _parseIntField(response.data['data'], 'count');
+  }
+
+  static int _parseIntField(dynamic data, String field) {
+    if (data is! Map) return 0;
+    final v = data[field];
+    return _toInt(v);
+  }
+
+  static int _toInt(dynamic v) {
+    if (v == null) return 0;
+    if (v is bool) return v ? 1 : 0;
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    if (v is String) return int.tryParse(v) ?? 0;
+    return 0;
   }
 
   Future<void> deleteNotification(String notificationId) async {
@@ -41,10 +75,16 @@ class NotificationListResult {
 
   NotificationListResult({required this.notifications, required this.unreadCount});
 
-  factory NotificationListResult.fromJson(Map<String, dynamic> json) => NotificationListResult(
-    notifications: (json['notifications'] as List).map((e) => AppNotification.fromJson(e)).toList(),
-    unreadCount: json['unread_count'] as int,
-  );
+  factory NotificationListResult.fromJson(Map<String, dynamic> json) {
+    final raw = json['notifications'];
+    final list = raw is List
+        ? raw.whereType<Map<String, dynamic>>().map(AppNotification.fromJson).toList()
+        : <AppNotification>[];
+    return NotificationListResult(
+      notifications: list,
+      unreadCount: NotificationApiService._toInt(json['unread_count']),
+    );
+  }
 }
 
 class AppNotification {
@@ -66,17 +106,42 @@ class AppNotification {
     required this.createdAt,
   });
 
-  factory AppNotification.fromJson(Map<String, dynamic> json) => AppNotification(
-    id: json['id'] as String,
-    type: json['type'] as String,
-    title: json['title'] as String,
-    content: json['content'] as String?,
-    data: json['data'] != null
-        ? (json['data'] is String ? jsonDecode(json['data'] as String) as Map<String, dynamic> : Map<String, dynamic>.from(json['data'] as Map))
-        : null,
-    isRead: (json['is_read'] as num) == 1,
-    createdAt: json['created_at'] as String,
-  );
+  factory AppNotification.fromJson(Map<String, dynamic> json) {
+    Map<String, dynamic>? parsedData;
+    final rawData = json['data'];
+    if (rawData is Map) {
+      parsedData = Map<String, dynamic>.from(rawData);
+    } else if (rawData is String && rawData.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawData);
+        if (decoded is Map) {
+          parsedData = Map<String, dynamic>.from(decoded);
+        }
+      } catch (_) {
+        parsedData = null;
+      }
+    }
+
+    return AppNotification(
+      id: json['id']?.toString() ?? '',
+      type: json['type']?.toString() ?? 'system',
+      title: json['title']?.toString() ?? '',
+      content: json['content']?.toString(),
+      data: parsedData,
+      isRead: NotificationApiService._toInt(json['is_read']) == 1,
+      createdAt: json['created_at']?.toString() ?? '',
+    );
+  }
+
+  AppNotification copyWith({bool? isRead}) => AppNotification(
+        id: id,
+        type: type,
+        title: title,
+        content: content,
+        data: data,
+        isRead: isRead ?? this.isRead,
+        createdAt: createdAt,
+      );
 
   IconData get icon {
     switch (type) {

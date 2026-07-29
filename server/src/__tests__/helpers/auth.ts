@@ -19,7 +19,7 @@ export async function registerAndLogin(
     password?: string;
   } = {}
 ): Promise<TestUser> {
-  const testUser = createTestUser(userData);
+  const testUser = await createTestUser(userData);
   const token = getTestToken(testUser.id);
 
   return {

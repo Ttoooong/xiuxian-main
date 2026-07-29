@@ -1,91 +1,97 @@
 import { Request, Response, NextFunction } from 'express';
-import crypto from 'crypto';
 import { logger } from '../utils/logger';
-import { captureException, addBreadcrumb } from '../utils/sentry';
-import { AppError } from '../utils/errors';
 
-export function performanceMonitor(req: Request, res: Response, next: NextFunction): void {
+// 接口 QPS 统计
+const qpsMap = new Map<string, { count: number; totalLatency: number; latencies: number[]; windowStart: number }>();
+const WINDOW_MS = 60 * 1000;
+
+function getBucket(path: string) {
+  const now = Date.now();
+  let bucket = qpsMap.get(path);
+  if (!bucket || now - bucket.windowStart > WINDOW_MS) {
+    bucket = { count: 0, totalLatency: 0, latencies: [], windowStart: now };
+    qpsMap.set(path, bucket);
+  }
+  return bucket;
+}
+
+export function performanceMiddleware(req: Request, res: Response, next: NextFunction): void {
   const start = Date.now();
 
   res.on('finish', () => {
     const duration = Date.now() - start;
-    const threshold = 1000;
+    const path = req.originalUrl || req.url;
 
-    if (duration > threshold) {
-      logger.warn('Slow request detected', {
-        method: req.method,
-        path: req.path,
-        duration,
-        userId: req.userId,
-        userAgent: req.get('user-agent'),
-      });
+    if (duration > 1000) {
+      logger.warn(`[Slow Request] ${req.method} ${path} ${duration}ms ${res.statusCode}`);
     }
 
-    addBreadcrumb(`${req.method} ${req.path}`, {
-      duration,
-      statusCode: res.statusCode,
-      userId: req.userId,
-    });
+    const bucket = getBucket(path);
+    bucket.count++;
+    bucket.totalLatency += duration;
+    bucket.latencies.push(duration);
   });
 
   next();
 }
 
-export function errorHandler(err: Error, req: Request, res: Response, next: NextFunction): void {
-  if (res.headersSent) {
-    return next(err);
+export function getPerformanceStats() {
+  const now = Date.now();
+  const stats: Record<string, { qps: number; avgMs: number; p99Ms: number; p50Ms: number }> = {};
+
+  for (const [path, bucket] of qpsMap.entries()) {
+    if (now - bucket.windowStart > WINDOW_MS) continue;
+
+    const sorted = [...bucket.latencies].sort((a, b) => a - b);
+    const len = sorted.length;
+
+    stats[path] = {
+      qps: bucket.count / (WINDOW_MS / 1000),
+      avgMs: Math.round(bucket.totalLatency / bucket.count),
+      p99Ms: sorted[Math.floor(len * 0.99)] ?? 0,
+      p50Ms: sorted[Math.floor(len * 0.5)] ?? 0,
+    };
   }
 
-  const errorId = `err_${Date.now()}_${crypto.randomBytes(5).toString('hex')}`;
+  return stats;
+}
 
-  // 如果是 AppError，使用其状态码和消息
-  if (err instanceof AppError) {
-    logger.warn('Operational error', {
-      errorId,
-      message: err.message,
-      statusCode: err.statusCode,
-      method: req.method,
-      path: req.path,
-      userId: req.userId,
-    });
+export function getSystemMetrics() {
+  const mem = process.memoryUsage();
+  const cpu = process.cpuUsage();
+  return {
+    memory: {
+      rss: mem.rss,
+      heapTotal: mem.heapTotal,
+      heapUsed: mem.heapUsed,
+      external: mem.external,
+    },
+    cpu: {
+      user: cpu.user,
+      system: cpu.system,
+    },
+    uptime: process.uptime(),
+    pid: process.pid,
+  };
+}
 
-    res.status(err.statusCode).json({
-      code: err.statusCode,
-      message: err.message,
-      errorId,
-      timestamp: Date.now(),
-    });
-    return;
-  }
+let dbPoolStats = { active: 0, idle: 0, waiting: 0 };
+export function setPoolStats(stats: { active: number; idle: number; waiting: number }) {
+  dbPoolStats = stats;
+}
+export function getDbPoolStats() {
+  return dbPoolStats;
+}
 
-  // 未知错误，记录详细信息（脱敏处理）
-  const sanitizedBody = req.body ? { ...req.body } : {};
-  if (sanitizedBody.password) sanitizedBody.password = '***';
-  if (sanitizedBody.old_password) sanitizedBody.old_password = '***';
-  if (sanitizedBody.new_password) sanitizedBody.new_password = '***';
+// Alias for backward compatibility
+export const performanceMonitor = performanceMiddleware;
 
-  logger.error('Unhandled error', {
-    errorId,
-    message: err.message,
-    stack: err.stack,
-    method: req.method,
-    path: req.path,
-    userId: req.userId,
-    body: sanitizedBody,
-    query: req.query,
-  });
-
-  captureException(err, {
-    errorId,
-    method: req.method,
-    path: req.path,
-    userId: req.userId,
-  });
-
-  res.status(500).json({
-    code: 500,
-    message: '服务器内部错误',
-    errorId,
-    timestamp: Date.now(),
+export function errorHandler(err: Error, req: Request, res: Response, _next: NextFunction): void {
+  const status = (err as any).statusCode || (err as any).status || 500;
+  logger.error(`[Error] ${req.method} ${req.url} ${status} ${err.message}`);
+  res.status(status >= 100 && status < 600 ? status : 500).json({
+    code: status,
+    message: err.message || 'Internal Server Error',
+    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
   });
 }

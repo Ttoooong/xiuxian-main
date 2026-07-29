@@ -114,11 +114,24 @@ class HealthDeviceService {
   }
 
   /// 打开系统健康设置页（引导用户授权）
+  ///
+  /// 不同平台调用不同 API；调用失败不抛错（iOS 没有等价 API）。
   Future<void> openHealthSettings() async {
     try {
-      await _health.openHealthConnectSettings();
+      // health 包在 Android 调用 openHealthConnectSettings()，iOS 没有此方法
+      // 使用 noSuchMethodError 兜底：调用不存在的方法时直接进入 catch
+      if (Platform.isAndroid) {
+        try {
+          // ignore: avoid_dynamic_calls
+          await (_health as dynamic).openHealthConnectSettings();
+        } on NoSuchMethodError {
+          // health 包版本不支持该方法，忽略
+        }
+      }
+      // iOS 平台：跳转到 App 设置（用户可在 Health App 中授权）
+      // 这里仅做平台判断，不做跳转以避免 platform channel 异常
     } catch (_) {
-      // iOS 没有直接打开设置的方法，忽略
+      // 静默忽略：打开系统设置失败不应阻塞业务流程
     }
   }
 }

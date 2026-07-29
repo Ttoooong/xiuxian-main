@@ -11,72 +11,44 @@ export interface CheckinRecord {
 }
 
 export class CheckinRepository {
-  findByUserAndDate(userId: string, date: string, tx?: TransactionWrapper): CheckinRecord | null {
+  async findByUserAndDate(userId: string, date: string, tx?: TransactionWrapper): Promise<CheckinRecord | null> {
     if (tx) {
-      return tx.get('SELECT * FROM checkin_records WHERE user_id = ? AND checkin_date = ?', [userId, date]) as CheckinRecord | null;
+      return await tx.get('SELECT * FROM checkin_records WHERE user_id = ? AND checkin_date = ?', [userId, date]) as CheckinRecord | null;
     }
-    const stmt = db.prepare('SELECT * FROM checkin_records WHERE user_id = ? AND checkin_date = ?');
-    return stmt.get(userId, date) as CheckinRecord | null;
+    return await db.get('SELECT * FROM checkin_records WHERE user_id = ? AND checkin_date = ?', [userId, date]) as CheckinRecord | null;
   }
 
-  findLastCheckin(userId: string, tx?: TransactionWrapper): CheckinRecord | null {
+  async findLastCheckin(userId: string, tx?: TransactionWrapper): Promise<CheckinRecord | null> {
+    const sql = `SELECT * FROM checkin_records WHERE user_id = ? ORDER BY checkin_date DESC LIMIT 1`;
     if (tx) {
-      return tx.get(`
-        SELECT * FROM checkin_records
-        WHERE user_id = ?
-        ORDER BY checkin_date DESC
-        LIMIT 1
-      `, [userId]) as CheckinRecord | null;
+      return await tx.get(sql, [userId]) as CheckinRecord | null;
     }
-    const stmt = db.prepare(`
-      SELECT * FROM checkin_records
-      WHERE user_id = ?
-      ORDER BY checkin_date DESC
-      LIMIT 1
-    `);
-    return stmt.get(userId) as CheckinRecord | null;
+    return await db.get(sql, [userId]) as CheckinRecord | null;
   }
 
-  findByUser(userId: string, limit: number = 30, tx?: TransactionWrapper): CheckinRecord[] {
+  async findByUser(userId: string, limit: number = 30, tx?: TransactionWrapper): Promise<CheckinRecord[]> {
+    const sql = `SELECT * FROM checkin_records WHERE user_id = ? ORDER BY checkin_date DESC LIMIT ?`;
     if (tx) {
-      return tx.all(`
-        SELECT * FROM checkin_records
-        WHERE user_id = ?
-        ORDER BY checkin_date DESC
-        LIMIT ?
-      `, [userId, limit]) as CheckinRecord[];
+      return await tx.all(sql, [userId, limit]) as CheckinRecord[];
     }
-    const stmt = db.prepare(`
-      SELECT * FROM checkin_records
-      WHERE user_id = ?
-      ORDER BY checkin_date DESC
-      LIMIT ?
-    `);
-    return stmt.all(userId, limit) as CheckinRecord[];
+    return await db.all(sql, [userId, limit]) as CheckinRecord[];
   }
 
-  create(userId: string, date: string, copperBonus: number, streakDays: number, tx?: TransactionWrapper): CheckinRecord {
+  async create(userId: string, date: string, copperBonus: number, streakDays: number, tx?: TransactionWrapper): Promise<CheckinRecord> {
     const id = uuidv4();
     const now = new Date().toISOString();
-
+    const sql = `INSERT INTO checkin_records (id, user_id, checkin_date, copper_bonus, streak_days, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?)`;
     if (tx) {
-      tx.run(`
-        INSERT INTO checkin_records (id, user_id, checkin_date, copper_bonus, streak_days, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `, [id, userId, date, copperBonus, streakDays, now]);
+      await tx.run(sql, [id, userId, date, copperBonus, streakDays, now]);
     } else {
-      const stmt = db.prepare(`
-        INSERT INTO checkin_records (id, user_id, checkin_date, copper_bonus, streak_days, created_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      stmt.run(id, userId, date, copperBonus, streakDays, now);
+      await db.run(sql, [id, userId, date, copperBonus, streakDays, now]);
     }
-
-    return this.findByUserAndDate(userId, date, tx)!;
+    return (await this.findByUserAndDate(userId, date, tx))!;
   }
 
-  getStreak(userId: string, tx?: TransactionWrapper): number {
-    const lastCheckin = this.findLastCheckin(userId, tx);
+  async getStreak(userId: string, tx?: TransactionWrapper): Promise<number> {
+    const lastCheckin = await this.findLastCheckin(userId, tx);
     if (!lastCheckin) return 0;
 
     const today = new Date().toISOString().split('T')[0];

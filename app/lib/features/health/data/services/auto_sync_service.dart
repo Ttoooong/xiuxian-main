@@ -61,19 +61,26 @@ class AutoSyncService with WidgetsBindingObserver {
   /// 执行同步的核心逻辑
   ///
   /// 触发条件：
-  /// 1. 今天尚未同步过（基于本地日期判断）
-  /// 2. 当前没有正在进行的同步
+  /// 1. 今天尚未同步过（基于本地日期判断，且仅对后台 resume 触发生效）
+  /// 2. 当前没有正在进行的同步（手动触发走显式互斥）
   /// 3. 设备有健康数据权限
   Future<void> _performSync({required String trigger}) async {
     final today = DateTime.now().toString().split(' ')[0]; // yyyy-MM-dd
 
-    // 今天已同步过，跳过
+    // 后台恢复触发时，如果今天已同步过则跳过，避免重复发真气
     if (_lastSyncDate == today && trigger == 'resume') {
       return;
     }
 
-    // 并发锁
-    if (_isSyncing) return;
+    // 手动触发也加节流：30 秒内多次点击只处理一次
+    if (_isSyncing) {
+      if (trigger == 'manual') {
+        _resultController.add(
+          AutoSyncResult.error('正在同步中，请稍候...'),
+        );
+      }
+      return;
+    }
     _isSyncing = true;
 
     try {

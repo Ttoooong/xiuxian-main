@@ -3,6 +3,8 @@ import 'package:get_it/get_it.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../data/services/true_qi_api_service.dart';
+import '../../../../l10n/translations.dart';
+
 
 /// 真气流水页面
 class TrueQiLogPage extends StatefulWidget {
@@ -62,13 +64,13 @@ class _TrueQiLogPageState extends State<TrueQiLogPage> {
   String _getTypeName(String type) {
     switch (type) {
       case 'steps':
-        return '步数转化';
+        return '${t('health.steps')} 转化';
       case 'task_reward':
-        return '任务奖励';
+        return '${t('task.title')} 奖励';
       case 'breakthrough':
-        return '境界突破';
+        return '${t('realm.title')} 突破';
       case 'realm_bonus':
-        return '境界加成';
+        return '${t('realm.title')} 加成';
       default:
         return type;
     }
@@ -84,8 +86,8 @@ class _TrueQiLogPageState extends State<TrueQiLogPage> {
     final yesterday = today.subtract(const Duration(days: 1));
     final logDate = DateTime(dt.year, dt.month, dt.day);
 
-    if (logDate == today) return '今天';
-    if (logDate == yesterday) return '昨天';
+    if (logDate == today) return t('time.today');
+    if (logDate == yesterday) return t('time.yesterday');
     return '${dt.month}月${dt.day}日';
   }
 
@@ -93,7 +95,7 @@ class _TrueQiLogPageState extends State<TrueQiLogPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('真气流水'),
+        title: Text('${t('common.qi')} 流水'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -120,7 +122,7 @@ class _TrueQiLogPageState extends State<TrueQiLogPage> {
           const SizedBox(height: 16),
           ElevatedButton(
             onPressed: _loadData,
-            child: const Text('重试'),
+            child: Text(t('common.retry')),
           ),
         ],
       ),
@@ -167,8 +169,8 @@ class _TrueQiLogPageState extends State<TrueQiLogPage> {
       ),
       child: Column(
         children: [
-          const Text(
-            '当前真气',
+          Text(
+            '当前 ${t('common.qi')}',
             style: TextStyle(
               color: Colors.white70,
               fontSize: 14,
@@ -189,7 +191,7 @@ class _TrueQiLogPageState extends State<TrueQiLogPage> {
             children: [
               _buildSummaryItem('累计获得', totalEarned),
               Container(width: 1, height: 40, color: Colors.white30),
-              _buildSummaryItem('累计消耗', totalConsumed),
+              _buildSummaryItem('累计${t('health.calories')}', totalConsumed),
             ],
           ),
         ],
@@ -238,6 +240,8 @@ class _TrueQiLogPageState extends State<TrueQiLogPage> {
       onRefresh: _loadData,
       child: ListView.builder(
         padding: const EdgeInsets.symmetric(horizontal: 16),
+        // ignore: deprecated_member_use
+        cacheExtent: 200,
         itemCount: _logs.length,
         itemBuilder: (context, index) {
           final log = _logs[index];

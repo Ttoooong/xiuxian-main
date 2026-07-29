@@ -1,4 +1,5 @@
 import '../../../../core/network/api_client.dart';
+import '../../../auth/data/models/user_model.dart';
 
 /// 境界 API 服务
 class RealmApiService {
@@ -42,8 +43,8 @@ class RealmApiService {
 class BreakthroughStatus {
   final bool canBreakthrough;
   final String? reason;
-  final RealmInfo currentRealm;
-  final RealmInfo targetRealm;
+  final RealmModel currentRealm;
+  final RealmModel targetRealm;
   final BreakthroughTask? task;
 
   BreakthroughStatus({
@@ -54,12 +55,20 @@ class BreakthroughStatus {
     this.task,
   });
 
+  /// 创建一个空状态（用于错误兜底）
+  factory BreakthroughStatus.empty() => BreakthroughStatus(
+        canBreakthrough: false,
+        reason: '数据加载失败',
+        currentRealm: const RealmModel(id: 0, name: '凡人', level: 0, multiplier: 1.0),
+        targetRealm: const RealmModel(id: 0, name: '凡人', level: 0, multiplier: 1.0),
+      );
+
   factory BreakthroughStatus.fromJson(Map<String, dynamic> json) {
     return BreakthroughStatus(
       canBreakthrough: json['can_breakthrough'] as bool,
       reason: json['reason'] as String?,
-      currentRealm: RealmInfo.fromJson(json['current_realm']),
-      targetRealm: RealmInfo.fromJson(json['target_realm']),
+      currentRealm: _parseRealmModel(json['current_realm']),
+      targetRealm: _parseRealmModel(json['target_realm']),
       task: json['task'] != null 
           ? BreakthroughTask.fromJson(json['task']) 
           : null,
@@ -67,26 +76,7 @@ class BreakthroughStatus {
   }
 }
 
-/// 境界信息
-class RealmInfo {
-  final int level;
-  final String name;
-  final int? qiRequired;
 
-  RealmInfo({
-    required this.level,
-    required this.name,
-    this.qiRequired,
-  });
-
-  factory RealmInfo.fromJson(Map<String, dynamic> json) {
-    return RealmInfo(
-      level: json['level'] as int,
-      name: json['name'] as String,
-      qiRequired: json['qi_required'] as int?,
-    );
-  }
-}
 
 /// 突破任务
 class BreakthroughTask {
@@ -185,7 +175,7 @@ class StartBreakthroughResult {
 class CompleteBreakthroughResult {
   final bool success;
   final String message;
-  final RealmInfo? newRealm;
+  final RealmModel? newRealm;
 
   CompleteBreakthroughResult({
     required this.success,
@@ -197,7 +187,7 @@ class CompleteBreakthroughResult {
     return CompleteBreakthroughResult(
       success: json['code'] == 0,
       message: json['message'] as String,
-      newRealm: json['data'] != null ? RealmInfo.fromJson(json['data']) : null,
+      newRealm: json['data'] != null ? _parseRealmModel(json['data']) : null,
     );
   }
 }
@@ -268,6 +258,16 @@ class UserRealm {
     required this.multiplier,
   });
 
+  /// 创建一个空状态（用于错误兜底）
+  factory UserRealm.empty() => UserRealm(
+        realmLevel: 0,
+        realmName: '凡人',
+        currentQi: 0,
+        totalQi: 0,
+        breakthroughCount: 0,
+        multiplier: 1.0,
+      );
+
   factory UserRealm.fromJson(Map<String, dynamic> json) {
     return UserRealm(
       realmLevel: json['realm_level'] as int,
@@ -278,4 +278,16 @@ class UserRealm {
       multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
     );
   }
+}
+
+/// Parse realm data from various API response formats.
+RealmModel _parseRealmModel(Map<String, dynamic> json) {
+  return RealmModel(
+    id: (json['id'] as num?)?.toInt() ?? 0,
+    name: json['name'] as String? ?? '',
+    level: (json['level'] as num?)?.toInt() ?? 0,
+    multiplier: (json['multiplier'] as num?)?.toDouble() ?? 1.0,
+    requiredTrueQi: (json['required_true_qi'] as num?)?.toInt() ?? (json['qi_required'] as num?)?.toInt(),
+    description: json['description'] as String?,
+  );
 }

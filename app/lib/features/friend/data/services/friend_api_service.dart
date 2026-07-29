@@ -10,15 +10,23 @@ class FriendApiService {
   /// 获取好友列表
   Future<List<Friend>> getFriends() async {
     final response = await _apiClient.get('/friend');
-    final data = response.data['data'] as List;
-    return data.map((e) => Friend.fromJson(e)).toList();
+    final data = response.data['data'];
+    if (data is! List) return const [];
+    return data
+        .whereType<Map>()
+        .map((e) => Friend.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 
   /// 获取待处理好友请求
   Future<List<FriendRequest>> getPendingRequests() async {
     final response = await _apiClient.get('/friend/requests/pending');
-    final data = response.data['data'] as List;
-    return data.map((e) => FriendRequest.fromJson(e)).toList();
+    final data = response.data['data'];
+    if (data is! List) return const [];
+    return data
+        .whereType<Map>()
+        .map((e) => FriendRequest.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 
   /// 发送好友请求
@@ -55,8 +63,11 @@ class FriendApiService {
   }
 
   /// 拉黑用户
-  Future<Map<String, dynamic>> blockUser(String targetId) async {
-    final response = await _apiClient.post('/friend/block/$targetId');
+  Future<Map<String, dynamic>> blockUser(String targetId, {String? reason}) async {
+    final response = await _apiClient.post(
+      '/friend/block/$targetId',
+      data: (reason != null && reason.isNotEmpty) ? {'reason': reason} : null,
+    );
     return response.data as Map<String, dynamic>;
   }
 
@@ -67,8 +78,13 @@ class FriendApiService {
   }
 
   /// 获取黑名单
-  Future<List<dynamic>> getBlockedList() async {
+  Future<List<Friend>> getBlockedList() async {
     final response = await _apiClient.get('/friend/blocked');
-    return response.data['data'] as List<dynamic>;
+    final data = response.data['data'];
+    if (data is! List) return const [];
+    return data
+        .whereType<Map>()
+        .map((e) => Friend.fromJson(Map<String, dynamic>.from(e)))
+        .toList();
   }
 }

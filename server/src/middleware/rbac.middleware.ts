@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { rbacRepository } from '../models/rbac.repository';
 
 export function requirePermission(permission: string) {
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (!req.userId) {
       res.status(401).json({
         code: 401,
@@ -12,7 +12,7 @@ export function requirePermission(permission: string) {
       return;
     }
 
-    const hasPermission = rbacRepository.hasPermission(req.userId, permission);
+    const hasPermission = await rbacRepository.hasPermission(req.userId, permission);
 
     if (!hasPermission) {
       res.status(403).json({
@@ -29,7 +29,7 @@ export function requirePermission(permission: string) {
 }
 
 export function requireRole(roleName: string) {
-  return (req: Request, res: Response, next: NextFunction): void => {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (!req.userId) {
       res.status(401).json({
         code: 401,
@@ -39,7 +39,7 @@ export function requireRole(roleName: string) {
       return;
     }
 
-    const hasRole = rbacRepository.hasRole(req.userId, roleName);
+    const hasRole = await rbacRepository.hasRole(req.userId, roleName);
 
     if (!hasRole) {
       res.status(403).json({
@@ -55,7 +55,7 @@ export function requireRole(roleName: string) {
   };
 }
 
-export function requireVip(req: Request, res: Response, next: NextFunction): void {
+export async function requireVip(req: Request, res: Response, next: NextFunction): Promise<void> {
   if (!req.userId) {
     res.status(401).json({
       code: 401,
@@ -65,7 +65,8 @@ export function requireVip(req: Request, res: Response, next: NextFunction): voi
     return;
   }
 
-  const hasVip = rbacRepository.hasRole(req.userId, 'vip');
+  const { vipRepository } = require('../models/vip.repository');
+  const hasVip = await vipRepository.isVipValid(req.userId);
 
   if (!hasVip) {
     res.status(403).json({
@@ -80,7 +81,7 @@ export function requireVip(req: Request, res: Response, next: NextFunction): voi
   next();
 }
 
-export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+export async function requireAdmin(req: Request, res: Response, next: NextFunction): Promise<void> {
   if (!req.userId) {
     res.status(401).json({
       code: 401,
@@ -90,7 +91,7 @@ export function requireAdmin(req: Request, res: Response, next: NextFunction): v
     return;
   }
 
-  const hasAdmin = rbacRepository.hasRole(req.userId, 'admin');
+  const hasAdmin = await rbacRepository.hasRole(req.userId, 'admin');
 
   if (!hasAdmin) {
     res.status(403).json({

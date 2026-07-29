@@ -6,6 +6,8 @@ import { rbacRepository } from '../models/rbac.repository';
 import { v4 as uuidv4 } from 'uuid';
 import { ConflictError } from '../utils/errors';
 import { validate, createRoleSchema, createPermissionSchema, assignRoleSchema, grantPermissionSchema } from '../validators';
+import { auditService } from '../services/audit.service';
+import { getPerformanceStats, getSystemMetrics, getDbPoolStats } from '../middleware/performance.middleware';
 import Joi from 'joi';
 
 const updateUserAdminSchema = Joi.object({
@@ -19,12 +21,13 @@ const router = Router();
 router.use(authMiddleware);
 
 // 管理员引导：仅当系统中没有任何管理员时，允许当前用户成为第一个管理员
-router.post('/bootstrap', (req, res, next: NextFunction) => {
+router.post('/bootstrap', async (req, res, next: NextFunction) => {
   try {
     const userId = req.userId!;
 
     // 检查是否已有管理员
-    const adminRole = rbacRepository.getAllRoles().find(r => r.name === 'admin');
+    const allRoles = await rbacRepository.getAllRoles();
+    const adminRole = allRoles.find(r => r.name === 'admin');
     if (!adminRole) {
       return res.status(500).json({
         code: 500,
@@ -36,15 +39,16 @@ router.post('/bootstrap', (req, res, next: NextFunction) => {
     // 原子检查+分配（防止并发创建多个管理员）
     const { withTransactionSync } = require('../models/database');
 
-    withTransactionSync(() => {
-      const totalUsers = userRepository.count();
-      const allUsers = userRepository.findAll(totalUsers || 1, 0);
-      const hasAdmin = allUsers.some(u => rbacRepository.hasRole(u.id, 'admin'));
+    await withTransactionSync(async () => {
+      const totalUsers = await userRepository.count();
+      const allUsers = await userRepository.findAll(totalUsers || 1, 0);
+      const hasAdminResults = await Promise.all(allUsers.map(u => rbacRepository.hasRole(u.id, 'admin')));
+      const hasAdmin = hasAdminResults.some(Boolean);
       if (hasAdmin) {
         throw new ConflictError('系统已有管理员，无法重复引导');
       }
 
-      rbacRepository.assignRole(userId, adminRole.id);
+      await rbacRepository.assignRole(userId, adminRole.id);
     });
 
     res.json({
@@ -59,13 +63,13 @@ router.post('/bootstrap', (req, res, next: NextFunction) => {
 
 router.use(requireAdmin);
 
-router.get('/users', (req, res, next: NextFunction) => {
+router.get('/users', async (req, res, next: NextFunction) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 200);
     const offset = parseInt(req.query.offset as string) || 0;
 
-    const users = userRepository.findAll(limit, offset);
-    const total = userRepository.count();
+    const users = await userRepository.findAll(limit, offset);
+    const total = await userRepository.count();
 
     // 脱敏：移除密码哈希
     const safeUsers = users.map(({ password_hash, ...rest }) => rest);
@@ -81,9 +85,9 @@ router.get('/users', (req, res, next: NextFunction) => {
   }
 });
 
-router.get('/users/:id', (req, res, next: NextFunction) => {
+router.get('/users/:id', async (req, res, next: NextFunction) => {
   try {
-    const user = userRepository.findById(req.params.id);
+    const user = await userRepository.findById(req.params.id);
 
     if (!user) {
       return res.status(404).json({
@@ -93,8 +97,8 @@ router.get('/users/:id', (req, res, next: NextFunction) => {
       });
     }
 
-    const roles = rbacRepository.getRoles(user.id);
-    const permissions = rbacRepository.getPermissions(user.id);
+    const roles = await rbacRepository.getRoles(user.id);
+    const permissions = await rbacRepository.getPermissions(user.id);
 
     // 脱敏：不返回密码哈希
     const { password_hash, ...safeUser } = user as any;
@@ -110,7 +114,7 @@ router.get('/users/:id', (req, res, next: NextFunction) => {
   }
 });
 
-router.patch('/users/:id', requirePermission('user:write'), validate(updateUserAdminSchema), (req, res, next: NextFunction) => {
+router.patch('/users/:id', requirePermission('user:write'), validate(updateUserAdminSchema), async (req, res, next: NextFunction) => {
   try {
     const userId = req.params.id;
     const { nickname, avatar, status } = req.body;
@@ -128,7 +132,7 @@ router.patch('/users/:id', requirePermission('user:write'), validate(updateUserA
       });
     }
 
-    const user = userRepository.update(userId, updates);
+    const user = await userRepository.update(userId, updates);
 
     if (!user) {
       return res.status(404).json({
@@ -152,7 +156,7 @@ router.patch('/users/:id', requirePermission('user:write'), validate(updateUserA
   }
 });
 
-router.delete('/users/:id', requirePermission('user:delete'), (req, res, next: NextFunction) => {
+router.delete('/users/:id', requirePermission('user:delete'), async (req, res, next: NextFunction) => {
   try {
     const targetId = req.params.id;
 
@@ -166,9 +170,11 @@ router.delete('/users/:id', requirePermission('user:delete'), (req, res, next: N
     }
 
     // 防止删除最后一个管理员
-    if (rbacRepository.hasRole(targetId, 'admin')) {
-      const allUsers = userRepository.findAll(userRepository.count() || 1, 0);
-      const adminCount = allUsers.filter(u => rbacRepository.hasRole(u.id, 'admin')).length;
+    if (await rbacRepository.hasRole(targetId, 'admin')) {
+      const totalUsers = await userRepository.count();
+      const allUsers = await userRepository.findAll(totalUsers || 1, 0);
+      const roleChecks = await Promise.all(allUsers.map(u => rbacRepository.hasRole(u.id, 'admin')));
+      const adminCount = roleChecks.filter(Boolean).length;
       if (adminCount <= 1) {
         return res.status(400).json({
           code: 400,
@@ -178,7 +184,7 @@ router.delete('/users/:id', requirePermission('user:delete'), (req, res, next: N
       }
     }
 
-    const success = userRepository.delete(targetId);
+    const success = await userRepository.delete(targetId);
 
     if (!success) {
       return res.status(404).json({
@@ -198,11 +204,11 @@ router.delete('/users/:id', requirePermission('user:delete'), (req, res, next: N
   }
 });
 
-router.post('/users/:id/roles', validate(assignRoleSchema), (req, res, next: NextFunction) => {
+router.post('/users/:id/roles', validate(assignRoleSchema), async (req, res, next: NextFunction) => {
   try {
     const { roleId } = req.body;
 
-    rbacRepository.assignRole(req.params.id, roleId);
+    await rbacRepository.assignRole(req.params.id, roleId);
 
     res.json({
       code: 0,
@@ -214,13 +220,16 @@ router.post('/users/:id/roles', validate(assignRoleSchema), (req, res, next: Nex
   }
 });
 
-router.delete('/users/:id/roles/:roleId', (req, res, next: NextFunction) => {
+router.delete('/users/:id/roles/:roleId', async (req, res, next: NextFunction) => {
   try {
     // 防止移除最后一个管理员的角色
-    const adminRole = rbacRepository.getAllRoles().find(r => r.name === 'admin');
-    if (adminRole && req.params.roleId === adminRole.id && rbacRepository.hasRole(req.params.id, 'admin')) {
-      const allUsers = userRepository.findAll(userRepository.count() || 1, 0);
-      const adminCount = allUsers.filter(u => rbacRepository.hasRole(u.id, 'admin')).length;
+    const allRoles = await rbacRepository.getAllRoles();
+    const adminRole = allRoles.find(r => r.name === 'admin');
+    if (adminRole && req.params.roleId === adminRole.id && await rbacRepository.hasRole(req.params.id, 'admin')) {
+      const totalUsers = await userRepository.count();
+      const allUsers = await userRepository.findAll(totalUsers || 1, 0);
+      const roleChecks = await Promise.all(allUsers.map(u => rbacRepository.hasRole(u.id, 'admin')));
+      const adminCount = roleChecks.filter(Boolean).length;
       if (adminCount <= 1) {
         return res.status(400).json({
           code: 400,
@@ -230,7 +239,7 @@ router.delete('/users/:id/roles/:roleId', (req, res, next: NextFunction) => {
       }
     }
 
-    rbacRepository.removeRole(req.params.id, req.params.roleId);
+    await rbacRepository.removeRole(req.params.id, req.params.roleId);
 
     res.json({
       code: 0,
@@ -242,9 +251,9 @@ router.delete('/users/:id/roles/:roleId', (req, res, next: NextFunction) => {
   }
 });
 
-router.get('/roles', (req, res, next: NextFunction) => {
+router.get('/roles', async (req, res, next: NextFunction) => {
   try {
-    const roles = rbacRepository.getAllRoles();
+    const roles = await rbacRepository.getAllRoles();
 
     res.json({
       code: 0,
@@ -257,9 +266,9 @@ router.get('/roles', (req, res, next: NextFunction) => {
   }
 });
 
-router.get('/permissions', (req, res, next: NextFunction) => {
+router.get('/permissions', async (req, res, next: NextFunction) => {
   try {
-    const permissions = rbacRepository.getAllPermissions();
+    const permissions = await rbacRepository.getAllPermissions();
 
     res.json({
       code: 0,
@@ -272,11 +281,11 @@ router.get('/permissions', (req, res, next: NextFunction) => {
   }
 });
 
-router.post('/roles', validate(createRoleSchema), (req, res, next: NextFunction) => {
+router.post('/roles', validate(createRoleSchema), async (req, res, next: NextFunction) => {
   try {
     const { name, description } = req.body;
 
-    const role = rbacRepository.createRole(name, description);
+    const role = await rbacRepository.createRole(name, description);
 
     res.json({
       code: 0,
@@ -289,11 +298,11 @@ router.post('/roles', validate(createRoleSchema), (req, res, next: NextFunction)
   }
 });
 
-router.post('/permissions', validate(createPermissionSchema), (req, res, next: NextFunction) => {
+router.post('/permissions', validate(createPermissionSchema), async (req, res, next: NextFunction) => {
   try {
     const { name, description } = req.body;
 
-    const permission = rbacRepository.createPermission(name, description);
+    const permission = await rbacRepository.createPermission(name, description);
 
     res.json({
       code: 0,
@@ -306,15 +315,64 @@ router.post('/permissions', validate(createPermissionSchema), (req, res, next: N
   }
 });
 
-router.post('/roles/:roleId/permissions', validate(grantPermissionSchema), (req, res, next: NextFunction) => {
+router.post('/roles/:roleId/permissions', validate(grantPermissionSchema), async (req, res, next: NextFunction) => {
   try {
     const { permissionId } = req.body;
 
-    rbacRepository.grantPermission(req.params.roleId, permissionId);
+    await rbacRepository.grantPermission(req.params.roleId, permissionId);
 
     res.json({
       code: 0,
       message: '权限授予成功',
+      timestamp: Date.now(),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/audit', async (req, res, next: NextFunction) => {
+  try {
+    const { actorId, action, targetType, targetId, from, to } = req.query;
+    const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 50, 1), 200);
+    const offset = parseInt(req.query.offset as string) || 0;
+
+    const result = await auditService.query({
+      actorId: actorId as string | undefined,
+      action: action as string | undefined,
+      targetType: targetType as string | undefined,
+      targetId: targetId as string | undefined,
+      from: from as string | undefined,
+      to: to as string | undefined,
+      limit,
+      offset,
+    });
+
+    res.json({
+      code: 0,
+      message: 'success',
+      data: result,
+      timestamp: Date.now(),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// 性能监控（管理员）
+router.get('/performance', requirePermission('admin'), async (_req, res, next: NextFunction) => {
+  try {
+    const stats = getPerformanceStats();
+    const system = getSystemMetrics();
+    const dbPool = getDbPoolStats();
+
+    res.json({
+      code: 0,
+      data: {
+        stats,
+        system,
+        dbPool,
+      },
       timestamp: Date.now(),
     });
   } catch (error) {

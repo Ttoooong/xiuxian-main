@@ -30,6 +30,13 @@ class HomeLoaded extends HomeState {
   final int totalSteps;
   final int notificationCount;
   final BreakthroughStatus? breakthroughStatus;
+  final int copper;
+  final int silver;
+  final int gold;
+  final bool checkedIn;
+  final bool isCheckingIn;
+  final bool feedbackSubmitting;
+  final String? lastFeedbackMessage;
 
   const HomeLoaded({
     this.user,
@@ -39,6 +46,13 @@ class HomeLoaded extends HomeState {
     this.totalSteps = 0,
     this.notificationCount = 0,
     this.breakthroughStatus,
+    this.copper = 0,
+    this.silver = 0,
+    this.gold = 0,
+    this.checkedIn = false,
+    this.isCheckingIn = false,
+    this.feedbackSubmitting = false,
+    this.lastFeedbackMessage,
   });
 
   @override
@@ -50,6 +64,13 @@ class HomeLoaded extends HomeState {
         totalSteps,
         notificationCount,
         breakthroughStatus,
+        copper,
+        silver,
+        gold,
+        checkedIn,
+        isCheckingIn,
+        feedbackSubmitting,
+        lastFeedbackMessage,
       ];
 
   /// 从现有状态创建副本并更新部分字段
@@ -61,6 +82,13 @@ class HomeLoaded extends HomeState {
     int? totalSteps,
     int? notificationCount,
     BreakthroughStatus? breakthroughStatus,
+    int? copper,
+    int? silver,
+    int? gold,
+    bool? checkedIn,
+    bool? isCheckingIn,
+    bool? feedbackSubmitting,
+    String? lastFeedbackMessage,
   }) {
     return HomeLoaded(
       user: user ?? this.user,
@@ -70,6 +98,13 @@ class HomeLoaded extends HomeState {
       totalSteps: totalSteps ?? this.totalSteps,
       notificationCount: notificationCount ?? this.notificationCount,
       breakthroughStatus: breakthroughStatus ?? this.breakthroughStatus,
+      copper: copper ?? this.copper,
+      silver: silver ?? this.silver,
+      gold: gold ?? this.gold,
+      checkedIn: checkedIn ?? this.checkedIn,
+      isCheckingIn: isCheckingIn ?? this.isCheckingIn,
+      feedbackSubmitting: feedbackSubmitting ?? this.feedbackSubmitting,
+      lastFeedbackMessage: lastFeedbackMessage ?? this.lastFeedbackMessage,
     );
   }
 }

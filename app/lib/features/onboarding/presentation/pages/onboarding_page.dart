@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:get_it/get_it.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../l10n/translations.dart';
+import '../../../settings/presentation/pages/legal_page.dart';
+
 
 class OnboardingPage extends StatefulWidget {
   const OnboardingPage({super.key});
@@ -15,41 +18,42 @@ class OnboardingPage extends StatefulWidget {
 class _OnboardingPageState extends State<OnboardingPage> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
+  bool _agreedToTerms = false;
 
-  static const _pages = [
+  static final _pages = [
     _OnboardingStep(
       icon: Icons.self_improvement,
       title: '欢迎来到修仙养生录',
-      subtitle: '将你的日常运动数据转化为修仙进度',
-      description: '走路、跑步、运动……每一次锻炼都会化为真气，助你突破境界',
+      subtitle: "将你的日常${t('health.exercise')}数据转化为修仙进度",
+      description: "走路、${t('health.running')}、${t('health.exercise')}……每一次锻炼都会化为${t('common.qi')}，助你突破${t('realm.title')}",
       color: AppTheme.realmColor,
     ),
     _OnboardingStep(
       icon: Icons.bolt,
-      title: '真气修炼',
-      subtitle: '运动即修炼，步数生真气',
-      description: '每日步数、跑步、骑行、运动时长都会按比例转化为真气，境界越高加成越多',
+      title: "${t('common.qi')}${t('home.tab_practice')}",
+      subtitle: "${t('health.exercise')}即${t('home.tab_practice')}，${t('health.steps')}生${t('common.qi')}",
+      description: "每日${t('health.steps')}、${t('health.running')}、${t('health.cycling')}、${t('health.exercise')}时长都会按比例转化为${t('common.qi')}，${t('realm.title')}越高加成越多",
       color: AppTheme.trueQiColor,
     ),
     _OnboardingStep(
       icon: Icons.auto_awesome,
-      title: '境界突破',
+      title: "${t('realm.title')}突破",
       subtitle: '从凡人到仙人，层层突破',
-      description: '积累真气完成突破任务，经历天劫考验，从练气期一路飞升至仙人境界',
+      description: "积累${t('common.qi')}${t('common.done')}突破${t('task.title')}，经历${t('heaven_trial.title')}考验，从练气期一路飞升至仙人${t('realm.title')}",
       color: AppTheme.realmColor,
     ),
     _OnboardingStep(
       icon: Icons.group,
-      title: '宗门与好友',
+      title: "宗门与${t('friend.title')}",
       subtitle: '修仙路上不孤单',
-      description: '加入宗门结交同道，与好友互相比拼，在仙榜上留下你的名字',
+      description: "${t('sect.join')}结交同道，与${t('friend.title')}互相比拼，在${t('rank.title')}上留下你的名字",
       color: AppTheme.sectColor,
     ),
     _OnboardingStep(
       icon: Icons.emoji_events,
-      title: '成就与荣耀',
+      title: "${t('achievement.title')}与荣耀",
       subtitle: '每一步都值得纪念',
-      description: '解锁成就获取奖励，丹药功法助你修炼，VIP特权加速飞升',
+      description: "解锁${t('achievement.title')}获取奖励，${t('pill.title')}${t('skill.title')}助你${t('home.tab_practice')}，VIP特权加速飞升",
       color: AppTheme.stepsColor,
     ),
   ];
@@ -70,8 +74,13 @@ class _OnboardingPageState extends State<OnboardingPage> {
   }
 
   Future<void> _completeOnboarding() async {
+    if (!_agreedToTerms) {
+      AppSnackbar.warning(context, t('legal.onboarding_agree_required'));
+      return;
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('onboarding_completed', true);
+    await prefs.setBool('terms_accepted', true);
 
     if (!mounted) return;
     context.go('/');
@@ -93,7 +102,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
               alignment: Alignment.topRight,
               child: TextButton(
                 onPressed: _skip,
-                child: Text('跳过', style: TextStyle(color: Colors.grey.shade600)),
+                child: Text(t('heaven_trial.skip'), style: TextStyle(color: Colors.grey.shade600)),
               ),
             ),
             Expanded(
@@ -125,6 +134,9 @@ class _OnboardingPageState extends State<OnboardingPage> {
                     ),
                   ),
                   const SizedBox(height: 24),
+                  if (_currentPage == _pages.length - 1)
+                    _buildAgreementCheckbox(),
+                  const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
@@ -137,7 +149,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                         ),
                       ),
                       child: Text(
-                        _currentPage == _pages.length - 1 ? '开始修仙' : '下一步',
+                        _currentPage == _pages.length - 1 ? '开始修仙' : t('common.next'),
                         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -147,6 +159,70 @@ class _OnboardingPageState extends State<OnboardingPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildAgreementCheckbox() {
+    return Column(
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Checkbox(
+              value: _agreedToTerms,
+              onChanged: (v) => setState(() => _agreedToTerms = v ?? false),
+            ),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700, height: 1.5),
+                  children: [
+                    TextSpan(text: t('legal.onboarding_agree_prefix')),
+                    TextSpan(
+                      text: '《${t('settings.user_agreement')}》',
+                      style: TextStyle(color: Theme.of(context).primaryColor),
+                      recognizer: null,
+                    ),
+                    const TextSpan(text: '与'),
+                    TextSpan(
+                      text: '《${t('settings.privacy_policy')}》',
+                      style: TextStyle(color: Theme.of(context).primaryColor),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            TextButton(
+              onPressed: () => _openLegalDoc('user_agreement'),
+              child: Text(t('settings.user_agreement')),
+            ),
+            TextButton(
+              onPressed: () => _openLegalDoc('privacy_policy'),
+              child: Text(t('settings.privacy_policy')),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openLegalDoc(String type) async {
+    final path = type == 'user_agreement'
+        ? 'assets/legal/user_agreement.txt'
+        : 'assets/legal/privacy_policy.txt';
+    final titleKey = type == 'user_agreement'
+        ? 'settings.user_agreement'
+        : 'settings.privacy_policy';
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LegalPage(title: t(titleKey), assetPath: path),
       ),
     );
   }

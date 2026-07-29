@@ -9,20 +9,22 @@
 # packages, and plugins designed to encourage good coding practices.
 include: package:flutter_lints/flutter.yaml
 
-linter:
-  # The lint rules applied to this project can be customized in the
-  # section below to disable rules from the `package:flutter_lints/flutter.yaml`
-  # included above or to enable additional rules. A list of all available lints
-  # and their documentation is published at https://dart.dev/lints.
-  #
-  # Instead of disabling a lint rule for the entire project in the
-  # section below, it can also be suppressed for a single line of code
-  # or a specific dart file by using the `// ignore: name_of_lint` and
-  # `// ignore_for_file: name_of_lint` syntax on the line or in the file
-  # producing the lint.
-  rules:
-    # avoid_print: false  # Uncomment to disable the `avoid_print` rule
-    # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
+analyzer:
+  errors:
+    # Treat these as hard errors (CI must pass)
+    avoid_print: error
+    unused_import: error
 
-# Additional information about this file can be found at
+linter:
+  rules:
+    # ---- i18n 防回归：禁 t(...) + 拼接反模式 ----
+    # 修真养生录 i18n 框架：使用 t('key') 或 tf('key', args)。
+    # ❌ Text(t('friend.tab_friends') + ' (' + friends.length.toString() + ')')
+    # ✅ Text('${t('friend.tab_friends')} (${friends.length})')
+    # 验证命令：grep -rn "t([^)]*) *+\|+ *t(" app/lib/features/ 必须 0 命中。
+    - prefer_single_quotes
+    - always_declare_return_types
+    - require_trailing_commas
+
+# Additional information about this file can be found in
 # https://dart.dev/guides/language/analysis-options

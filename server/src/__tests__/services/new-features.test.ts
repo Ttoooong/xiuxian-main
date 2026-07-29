@@ -3,8 +3,8 @@ import { friendService } from '../../services/friend.service';
 
 describe('FriendService', () => {
   describe('好友请求', () => {
-    it('不能添加自己为好友', () => {
-      expect(() => friendService.sendRequest('user1', 'user1')).toThrow('不能添加自己为好友');
+    it('不能添加自己为好友', async () => {
+      await expect(friendService.sendRequest('user1', 'user1')).rejects.toThrow('不能添加自己为好友');
     });
   });
 });

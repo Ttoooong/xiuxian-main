@@ -77,14 +77,13 @@ export const VIP_CONFIG: Record<number, { name: string; price: number; duration_
 
 export class VipRepository {
   // 获取用户VIP信息
-  getUserVip(userId: string): UserVip | null {
-    const stmt = db.prepare('SELECT * FROM user_vip WHERE user_id = ?');
-    return stmt.get(userId) as UserVip | null;
+  async getUserVip(userId: string): Promise<UserVip | null> {
+    return (await db.get('SELECT * FROM user_vip WHERE user_id = ?', [userId])) as UserVip | null;
   }
 
   // 创建或更新VIP
-  setVip(userId: string, level: number, durationDays: number): UserVip {
-    const existing = this.getUserVip(userId);
+  async setVip(userId: string, level: number, durationDays: number): Promise<UserVip> {
+    const existing = await this.getUserVip(userId);
     const now = new Date();
     const expireAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
 
@@ -94,19 +93,19 @@ export class VipRepository {
       const baseTime = currentExpire > now ? currentExpire : now;
       const newExpire = new Date(baseTime.getTime() + durationDays * 24 * 60 * 60 * 1000);
 
-      const stmt = db.prepare(`
-        UPDATE user_vip SET level = ?, expire_at = ?, updated_at = ? WHERE user_id = ?
-      `);
-      stmt.run(level, newExpire.toISOString(), now.toISOString(), userId);
+      await db.run(
+        `UPDATE user_vip SET level = ?, expire_at = ?, updated_at = ? WHERE user_id = ?`,
+        [level, newExpire.toISOString(), now.toISOString(), userId]
+      );
 
       return { ...existing, level, expire_at: newExpire.toISOString(), updated_at: now.toISOString() };
     } else {
       const id = uuidv4();
-      const stmt = db.prepare(`
-        INSERT INTO user_vip (id, user_id, level, expire_at, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      stmt.run(id, userId, level, expireAt.toISOString(), now.toISOString(), now.toISOString());
+      await db.run(
+        `INSERT INTO user_vip (id, user_id, level, expire_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [id, userId, level, expireAt.toISOString(), now.toISOString(), now.toISOString()]
+      );
 
       return {
         id,
@@ -121,48 +120,49 @@ export class VipRepository {
   }
 
   // 取消VIP
-  cancelVip(userId: string): boolean {
-    const stmt = db.prepare('DELETE FROM user_vip WHERE user_id = ?');
-    const result = stmt.run(userId);
+  async cancelVip(userId: string): Promise<boolean> {
+    const result = await db.run('DELETE FROM user_vip WHERE user_id = ?', [userId]);
     return result.changes > 0;
   }
 
   // 设置自动续费
-  setAutoRenew(userId: string, autoRenew: boolean): boolean {
-    const stmt = db.prepare('UPDATE user_vip SET auto_renew = ?, updated_at = ? WHERE user_id = ?');
-    const result = stmt.run(autoRenew ? 1 : 0, new Date().toISOString(), userId);
+  async setAutoRenew(userId: string, autoRenew: boolean): Promise<boolean> {
+    const result = await db.run(
+      'UPDATE user_vip SET auto_renew = ?, updated_at = ? WHERE user_id = ?',
+      [autoRenew ? 1 : 0, new Date().toISOString(), userId]
+    );
     return result.changes > 0;
   }
 
   // 检查VIP是否有效
-  isVipValid(userId: string): boolean {
-    const vip = this.getUserVip(userId);
+  async isVipValid(userId: string): Promise<boolean> {
+    const vip = await this.getUserVip(userId);
     if (!vip || vip.level === 0) return false;
     if (!vip.expire_at) return false;
     return new Date(vip.expire_at) > new Date();
   }
 
   // 获取VIP等级（如果过期返回0）
-  getVipLevel(userId: string): number {
-    if (!this.isVipValid(userId)) return 0;
-    const vip = this.getUserVip(userId);
+  async getVipLevel(userId: string): Promise<number> {
+    if (!(await this.isVipValid(userId))) return 0;
+    const vip = await this.getUserVip(userId);
     return vip?.level || 0;
   }
 
   // 获取VIP权益
-  getVipBenefits(userId: string): VipBenefits {
-    const level = this.getVipLevel(userId);
+  async getVipBenefits(userId: string): Promise<VipBenefits> {
+    const level = await this.getVipLevel(userId);
     return VIP_CONFIG[level]?.benefits || VIP_CONFIG[0].benefits;
   }
 
   // 授予VIP天数（延长VIP有效期）
-  grantVipDays(userId: string, days: number): UserVip {
-    const existing = this.getUserVip(userId);
+  async grantVipDays(userId: string, days: number): Promise<UserVip> {
+    const existing = await this.getUserVip(userId);
     const now = new Date();
 
     if (!existing || existing.level === 0) {
       // 用户没有VIP，创建一个从现在开始的VIP
-      return this.setVip(userId, 1, days);
+      return await this.setVip(userId, 1, days);
     }
 
     // 用户已有VIP，从当前过期时间或现在开始延长
@@ -170,19 +170,18 @@ export class VipRepository {
     const baseTime = currentExpire > now ? currentExpire : now;
     const newExpire = new Date(baseTime.getTime() + days * 24 * 60 * 60 * 1000);
 
-    const stmt = db.prepare(`
-      UPDATE user_vip SET expire_at = ?, updated_at = ? WHERE user_id = ?
-    `);
-    stmt.run(newExpire.toISOString(), now.toISOString(), userId);
+    await db.run(
+      `UPDATE user_vip SET expire_at = ?, updated_at = ? WHERE user_id = ?`,
+      [newExpire.toISOString(), now.toISOString(), userId]
+    );
 
     return { ...existing, expire_at: newExpire.toISOString(), updated_at: now.toISOString() };
   }
 
   // 清理过期VIP（仅清理90天前过期的记录，保留近期过期记录以便续费时恢复原等级）
-  cleanExpiredVips(): void {
+  async cleanExpiredVips(): Promise<void> {
     const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-    const stmt = db.prepare('DELETE FROM user_vip WHERE expire_at < ?');
-    stmt.run(cutoff);
+    await db.run('DELETE FROM user_vip WHERE expire_at < ?', [cutoff]);
   }
 }
 

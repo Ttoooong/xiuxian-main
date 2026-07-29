@@ -8,7 +8,7 @@ import { REALM_NAMES, SECT_CONFIG } from '../types';
 import { sectRepository } from '../models/sect.repository';
 import { artifactRepository, petRepository } from '../models/item.repository';
 import { vipService } from './vip.service';
-import { withTransactionSync } from '../models/database';
+import { withTransaction } from '../models/database';
 import { achievementRepository } from '../models/task.repository';
 import { NotFoundError } from '../utils/errors';
 import { notificationRepository } from '../models/notification.repository';
@@ -47,7 +47,7 @@ export interface SyncHealthResult {
 
 export class QiService {
   // 计算真气（含功法加成）
-  calculateQi(data: HealthData, userId?: string): QiCalculationResult {
+  async calculateQi(data: HealthData, userId?: string): Promise<QiCalculationResult> {
     const details = {
       stepsQi: Math.floor((data.steps || 0) * config.qi.perStep),
       runningQi: Math.floor((data.running_distance || 0) * config.qi.perRunningKm),
@@ -64,18 +64,16 @@ export class QiService {
     };
 
     const baseQi = Object.values(details).reduce((sum, val) => sum + val, 0);
-    
-    // 计算功法加成
+
     let bonusQi = 0;
     if (userId) {
-      const stepsBonus = skillRepository.getQiBonus(userId, 'steps');
-      const runningBonus = skillRepository.getQiBonus(userId, 'running');
-      const cyclingBonus = skillRepository.getQiBonus(userId, 'cycling');
-      const exerciseBonus = skillRepository.getQiBonus(userId, 'exercise');
-      const sleepBonus = skillRepository.getQiBonus(userId, 'sleep');
-      const allBonus = skillRepository.getQiBonus(userId, 'all');
+      const stepsBonus = await skillRepository.getQiBonus(userId, 'steps');
+      const runningBonus = await skillRepository.getQiBonus(userId, 'running');
+      const cyclingBonus = await skillRepository.getQiBonus(userId, 'cycling');
+      const exerciseBonus = await skillRepository.getQiBonus(userId, 'exercise');
+      const sleepBonus = await skillRepository.getQiBonus(userId, 'sleep');
+      const allBonus = await skillRepository.getQiBonus(userId, 'all');
 
-      // 应用加成
       if (details.stepsQi > 0 && (stepsBonus > 0 || allBonus > 0)) {
         bonusQi += Math.floor(details.stepsQi * (stepsBonus + allBonus));
       }
@@ -93,27 +91,25 @@ export class QiService {
       }
     }
 
-    // 计算丹药加成
     let pillBonus = 0;
     if (userId) {
-      const qiDoubleBonus = pillService.getEffectBonus(userId, 'qi_double');
+      const qiDoubleBonus = await pillService.getEffectBonus(userId, 'qi_double');
       if (qiDoubleBonus > 0) {
         pillBonus += Math.floor((baseQi + bonusQi) * (qiDoubleBonus - 1));
       }
-      const sleepPillBonus = pillService.getEffectBonus(userId, 'sleep_bonus');
+      const sleepPillBonus = await pillService.getEffectBonus(userId, 'sleep_bonus');
       if (sleepPillBonus > 0 && details.sleepQi > 0) {
         pillBonus += Math.floor(details.sleepQi * (sleepPillBonus - 1));
       }
-      const exercisePillBonus = pillService.getEffectBonus(userId, 'exercise_bonus');
+      const exercisePillBonus = await pillService.getEffectBonus(userId, 'exercise_bonus');
       if (exercisePillBonus > 0 && details.exerciseQi > 0) {
         pillBonus += Math.floor(details.exerciseQi * (exercisePillBonus - 1));
       }
     }
 
-    // 计算宗门加成
     let sectBonus = 0;
     if (userId) {
-      const userSect = sectRepository.getUserSect(userId);
+      const userSect = await sectRepository.getUserSect(userId);
       if (userSect) {
         const sectConfig = SECT_CONFIG[userSect.sect.level];
         if (sectConfig && sectConfig.bonus > 0) {
@@ -122,23 +118,21 @@ export class QiService {
       }
     }
 
-    // 计算法宝加成
     let artifactBonus = 0;
     if (userId) {
       const categories = ['steps', 'running', 'cycling', 'exercise', 'calories', 'sleep'] as const;
       const qiKeys = ['stepsQi', 'runningQi', 'cyclingQi', 'exerciseQi', 'caloriesQi', 'sleepQi'] as const;
       for (let i = 0; i < categories.length; i++) {
-        const bonus = artifactRepository.getEffectBonus(userId, categories[i]);
+        const bonus = await artifactRepository.getEffectBonus(userId, categories[i]);
         if (bonus > 0 && details[qiKeys[i]] > 0) {
           artifactBonus += Math.floor(details[qiKeys[i]] * bonus);
         }
       }
     }
 
-    // 计算灵宠加成
     let petBonus = 0;
     if (userId) {
-      const petBonuses = petRepository.getPetBonus(userId);
+      const petBonuses = await petRepository.getPetBonus(userId);
       const qiKeys = ['stepsQi', 'runningQi', 'cyclingQi', 'exerciseQi', 'caloriesQi', 'sleepQi'] as const;
       const categories = ['steps', 'running', 'cycling', 'exercise', 'calories', 'sleep'] as const;
       for (let i = 0; i < categories.length; i++) {
@@ -149,10 +143,9 @@ export class QiService {
       }
     }
 
-    // 计算VIP加成
     let vipBonus = 0;
     if (userId) {
-      const vipQiBonus = vipService.getVipQiBonus(userId);
+      const vipQiBonus = await vipService.getVipQiBonus(userId);
       if (vipQiBonus > 0) {
         vipBonus = Math.floor((baseQi + bonusQi) * vipQiBonus);
       }
@@ -160,24 +153,27 @@ export class QiService {
 
     const totalQi = baseQi + bonusQi + pillBonus + sectBonus + artifactBonus + petBonus + vipBonus;
 
-    return { baseQi, bonusQi: bonusQi + pillBonus + sectBonus + artifactBonus + petBonus + vipBonus, totalQi, details };
+    return {
+      baseQi,
+      bonusQi: bonusQi + pillBonus + sectBonus + artifactBonus + petBonus + vipBonus,
+      totalQi,
+      details
+    };
   }
 
   // 同步健康数据（使用事务确保数据一致性，幂等：重复同步同一天只算增量）
-  syncHealthData(userId: string, data: HealthData, date?: string): SyncHealthResult {
-    const result = withTransactionSync(() => {
+  async syncHealthData(userId: string, data: HealthData, date?: string): Promise<SyncHealthResult> {
+    const result = await withTransaction(async (tx) => {
       const recordDate = date || new Date().toISOString().split('T')[0];
 
-      const qiCalculation = this.calculateQi(data, userId);
+      const qiCalculation = await this.calculateQi(data, userId);
 
-      // 查询当天已有记录，计算真气增量
-      const existingRecord = dailyQiRepository.findByUserAndDate(userId, recordDate);
+      const existingRecord = await dailyQiRepository.findByUserAndDate(userId, recordDate, tx);
       let qiDelta = qiCalculation.totalQi;
       let copperDelta = Math.min(Math.floor((data.steps || 0) / 1000), 50) * 5;
 
       if (existingRecord) {
-        // 已有记录：只算增量（新值 - 旧值）
-        const oldQiCalculation = this.calculateQi({
+        const oldQiCalculation = await this.calculateQi({
           steps: existingRecord.steps,
           running_distance: existingRecord.running_distance,
           cycling_distance: existingRecord.cycling_distance,
@@ -192,30 +188,30 @@ export class QiService {
         copperDelta = Math.max(0, copperDelta - oldCopper);
       }
 
-      const record = dailyQiRepository.upsert(
+      const record = await dailyQiRepository.upsert(
         userId,
         recordDate,
         data,
         qiCalculation.totalQi,
-        qiCalculation.bonusQi
+        qiCalculation.bonusQi,
+        tx
       );
 
-      const cultivation = userRepository.getCultivation(userId);
+      const cultivation = await userRepository.getCultivation(userId);
       if (!cultivation) {
         throw new NotFoundError('用户修仙数据不存在');
       }
 
-      // 只累加增量，原子操作避免竞态
       if (qiDelta > 0) {
-        userRepository.addQi(userId, qiDelta);
+        await userRepository.addQi(userId, qiDelta, tx);
       }
 
       if (copperDelta > 0) {
-        userRepository.addCopper(userId, copperDelta);
+        await userRepository.addCopper(userId, copperDelta, tx);
       }
 
       let breakthroughProgress: { taskId: string; progress: number; isCompleted: boolean } | undefined;
-      const activeTask = breakthroughRepository.findActiveByUser(userId);
+      const activeTask = await breakthroughRepository.findActiveByUser(userId, tx);
       if (activeTask) {
         const oldSteps = existingRecord?.steps || 0;
         const oldRunning = existingRecord?.running_distance || 0;
@@ -232,24 +228,30 @@ export class QiService {
         const deltaExercise = Math.max(0, newExercise - oldExercise);
 
         if (deltaSteps > 0 || deltaRunning > 0 || deltaCycling > 0 || deltaExercise > 0) {
-          const updatedTask = breakthroughRepository.updateProgress(activeTask.id, {
+          const updatedTask = await breakthroughRepository.updateProgress(activeTask.id, {
             current_steps: activeTask.current_steps + deltaSteps,
             current_running: activeTask.current_running + deltaRunning,
             current_cycling: activeTask.current_cycling + deltaCycling,
             current_exercise: activeTask.current_exercise + deltaExercise,
-          });
+          }, tx);
 
-          const progress = breakthroughRepository.getProgress(updatedTask!);
-          breakthroughProgress = {
-            taskId: activeTask.id,
-            progress: progress.overall,
-            isCompleted: breakthroughRepository.isTaskCompleted(updatedTask!),
-          };
+          if (updatedTask) {
+            const progress = breakthroughRepository.getProgress(updatedTask);
+            breakthroughProgress = {
+              taskId: activeTask.id,
+              progress: progress.overall,
+              isCompleted: breakthroughRepository.isTaskCompleted(updatedTask),
+            };
+          }
         }
       }
 
-      // 重新读取更新后的修仙数据
-      const updatedCultivation = userRepository.getCultivation(userId)!;
+      const updatedCultivation = await userRepository.getCultivation(userId);
+      if (!updatedCultivation) {
+        throw new NotFoundError('用户修仙数据不存在');
+      }
+
+      const currency = await userRepository.getCurrency(userId);
 
       return {
         record,
@@ -259,65 +261,70 @@ export class QiService {
           realm_name: updatedCultivation.realm_name,
           total_qi: updatedCultivation.total_qi,
           current_qi: updatedCultivation.current_qi,
-          stones: userRepository.getStones(userId),
-          ...userRepository.getCurrency(userId),
+          ...currency,
         },
         breakthroughProgress,
       };
     });
 
     // 健康同步后自动更新成就进度（事务外，避免嵌套）
-    this._updateAchievementProgress(userId, data);
+    await this._updateAchievementProgress(userId, data);
 
     return result;
   }
 
-  private _updateAchievementProgress(userId: string, data: HealthData): void {
+  private async _updateAchievementProgress(userId: string, data: HealthData): Promise<void> {
     try {
-      achievementRepository.initUserAchievements(userId);
+      await achievementRepository.initUserAchievements(userId);
 
       if (data.steps && data.steps > 0) {
-        const totalSteps = db.prepare('SELECT SUM(steps) as total FROM daily_qi_records WHERE user_id = ?')
-          .get(userId) as { total: number } | undefined;
+        const totalSteps = (await db.get(
+          'SELECT SUM(steps) as total FROM daily_qi_records WHERE user_id = ?',
+          [userId]
+        )) as { total: number } | undefined;
         if (totalSteps?.total) {
-          const before = db.prepare(`
-            SELECT a.id, a.name FROM achievements a
-            JOIN user_achievements ua ON a.id = ua.achievement_id
-            WHERE ua.user_id = ? AND a.target_type = 'total_steps' AND ua.unlocked = 0
-          `).all(userId) as { id: string; name: string }[];
+          const before = (await db.all(
+            `SELECT a.id, a.name FROM achievements a
+             JOIN user_achievements ua ON a.id = ua.achievement_id
+             WHERE ua.user_id = ? AND a.target_type = 'total_steps' AND ua.unlocked = 0`
+          , [userId])) as { id: string; name: string }[];
 
-          achievementRepository.updateProgress(userId, 'total_steps', totalSteps.total);
+          await achievementRepository.updateProgress(userId, 'total_steps', totalSteps.total);
 
           for (const b of before) {
-            const after = db.prepare('SELECT unlocked FROM user_achievements WHERE user_id = ? AND achievement_id = ?')
-              .get(userId, b.id) as { unlocked: number } | undefined;
+            const after = (await db.get(
+              'SELECT unlocked FROM user_achievements WHERE user_id = ? AND achievement_id = ?',
+              [userId, b.id]
+            )) as { unlocked: number } | undefined;
             if (after?.unlocked === 1) {
-              notificationRepository.create(userId, 'achievement_unlocked', '成就解锁！', `恭喜解锁成就「${b.name}」`);
+              await notificationRepository.create(userId, 'achievement_unlocked', '成就解锁！', `恭喜解锁成就「${b.name}」`);
             }
           }
         }
       }
 
-      const cultivation = userRepository.getCultivation(userId);
+      const cultivation = await userRepository.getCultivation(userId);
       if (cultivation) {
-        const beforeRealm = db.prepare(`
-          SELECT a.id, a.name FROM achievements a
-          JOIN user_achievements ua ON a.id = ua.achievement_id
-          WHERE ua.user_id = ? AND a.target_type = 'realm' AND ua.unlocked = 0
-        `).all(userId) as { id: string; name: string }[];
+        const beforeRealm = (await db.all(
+          `SELECT a.id, a.name FROM achievements a
+           JOIN user_achievements ua ON a.id = ua.achievement_id
+           WHERE ua.user_id = ? AND a.target_type = 'realm' AND ua.unlocked = 0`
+        , [userId])) as { id: string; name: string }[];
 
-        achievementRepository.updateProgress(userId, 'realm', cultivation.realm_level);
+        await achievementRepository.updateProgress(userId, 'realm', cultivation.realm_level);
 
         for (const b of beforeRealm) {
-          const after = db.prepare('SELECT unlocked FROM user_achievements WHERE user_id = ? AND achievement_id = ?')
-            .get(userId, b.id) as { unlocked: number } | undefined;
+          const after = (await db.get(
+            'SELECT unlocked FROM user_achievements WHERE user_id = ? AND achievement_id = ?',
+            [userId, b.id]
+          )) as { unlocked: number } | undefined;
           if (after?.unlocked === 1) {
-            notificationRepository.create(userId, 'achievement_unlocked', '成就解锁！', `恭喜解锁成就「${b.name}」`);
+            await notificationRepository.create(userId, 'achievement_unlocked', '成就解锁！', `恭喜解锁成就「${b.name}」`);
           }
         }
 
         if (cultivation.stones > 0) {
-          achievementRepository.updateProgress(userId, 'total_stones', cultivation.stones);
+          await achievementRepository.updateProgress(userId, 'total_stones', cultivation.stones);
         }
       }
     } catch {
@@ -326,29 +333,29 @@ export class QiService {
   }
 
   // 获取今日数据
-  getTodayData(userId: string): DailyQiRecord | null {
+  async getTodayData(userId: string): Promise<DailyQiRecord | null> {
     const today = new Date().toISOString().split('T')[0];
-    return dailyQiRepository.findByUserAndDate(userId, today);
+    return await dailyQiRepository.findByUserAndDate(userId, today);
   }
 
   // 获取历史数据
-  getHistoryData(userId: string, days: number = 7): DailyQiRecord[] {
-    return dailyQiRepository.findRecentByUser(userId, days);
+  async getHistoryData(userId: string, days: number = 7): Promise<DailyQiRecord[]> {
+    return await dailyQiRepository.findRecentByUser(userId, days);
   }
 
   // 获取用户统计数据
-  getUserStats(userId: string, days: number = 30) {
-    return dailyQiRepository.getUserStats(userId, days);
+  async getUserStats(userId: string, days: number = 30) {
+    return await dailyQiRepository.getUserStats(userId, days);
   }
 
   // 检查并触发天劫（事务保护，防止并发重复惩罚）
-  checkTribulation(userId: string): {
+  async checkTribulation(userId: string): Promise<{
     triggered: boolean;
     punishment?: number;
     message?: string;
-  } {
-    return withTransactionSync(() => {
-      const cultivation = userRepository.getCultivation(userId);
+  }> {
+    return await withTransaction(async (tx) => {
+      const cultivation = await userRepository.getCultivation(userId);
       if (!cultivation) {
         return { triggered: false };
       }
@@ -358,7 +365,7 @@ export class QiService {
         return { triggered: false };
       }
 
-      const todayRecord = this.getTodayData(userId);
+      const todayRecord = await this.getTodayData(userId);
       if (!todayRecord || todayRecord.steps === 0) {
         return { triggered: false };
       }
@@ -388,19 +395,19 @@ export class QiService {
       }
 
       if (todayRecord.steps >= requiredSteps) {
-        userRepository.updateCultivation(userId, {
-          last_tribulation_date: today,
-        });
+        await tx.run(
+          'UPDATE user_cultivation SET last_tribulation_date = ?, updated_at = ? WHERE user_id = ?',
+          [today, new Date().toISOString(), userId]
+        );
         return { triggered: false };
       }
 
       let finalPunishmentRate = punishmentRate;
-      const tribulationEffect = pillService.hasTribulationReduce(userId);
+      const tribulationEffect = await pillService.hasTribulationReduce(userId);
       if (tribulationEffect.hasEffect) {
         finalPunishmentRate = punishmentRate * (1 - tribulationEffect.reduceRate);
       }
-      // 法宝减免效果
-      const artifactReduce = artifactRepository.getEffectBonus(userId, 'tribulation_reduce');
+      const artifactReduce = await artifactRepository.getEffectBonus(userId, 'tribulation_reduce');
       if (artifactReduce > 0) {
         finalPunishmentRate = finalPunishmentRate * (1 - Math.min(artifactReduce, 0.5));
       }
@@ -408,15 +415,19 @@ export class QiService {
       const punishment = Math.floor(cultivation.current_qi * finalPunishmentRate);
 
       if (punishment <= 0) {
-        // 真气已为0或减免后无惩罚，不触发天劫
-        userRepository.updateCultivation(userId, { last_tribulation_date: today });
+        await tx.run(
+          'UPDATE user_cultivation SET last_tribulation_date = ?, updated_at = ? WHERE user_id = ?',
+          [today, new Date().toISOString(), userId]
+        );
         return { triggered: false };
       }
 
-      // 原子扣减真气，避免竞态
-      db.prepare(
-        'UPDATE user_cultivation SET current_qi = MAX(0, current_qi - ?), tribulation_count = tribulation_count + 1, last_tribulation_date = ?, updated_at = ? WHERE user_id = ?'
-      ).run(punishment, today, new Date().toISOString(), userId);
+      await tx.run(
+        `UPDATE user_cultivation
+         SET current_qi = MAX(0, current_qi - ?), tribulation_count = tribulation_count + 1, last_tribulation_date = ?, updated_at = ?
+         WHERE user_id = ?`,
+        [punishment, today, new Date().toISOString(), userId]
+      );
 
       const reducedPercent = tribulationEffect.hasEffect ? Math.round(tribulationEffect.reduceRate * 100) : 0;
       const messagePrefix = reducedPercent > 0 ? `${tribulationName}降临！护心丹减免${reducedPercent}%伤害，` : `${tribulationName}降临！`;

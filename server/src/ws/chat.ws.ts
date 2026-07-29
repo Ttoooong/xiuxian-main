@@ -1,27 +1,79 @@
+/**
+ * 聊天 WebSocket 服务（块2 增强版）
+ *
+ * 主要能力：
+ * - JWT 认证、token 黑名单校验
+ * - 速率限制、心跳、payload 大小限制
+ * - chat_message / typing / read_receipt / join_room / leave_room
+ * - 消息撤回 / 编辑（2 分钟内）
+ * - 消息反应（reaction）
+ * - 富媒体消息（image / voice / video / file / location / card）
+ * - @-mention 解析 + 提醒
+ * - 黑名单校验
+ * - 在线状态广播（presence）
+ * - 离线消息队列（持久化 + 重连拉取）
+ * - 多端同步（last_sync_message_id）
+ * - 勿扰时段静默（来自 ws-broadcaster）
+ *
+ * 不变的约束：
+ * - maxPayload: 64KB
+ * - 心跳 30s
+ * - 速率限制 60/min
+ */
+
 import { WebSocketServer, WebSocket } from 'ws';
 import { IncomingMessage } from 'http';
 import { Server } from 'http';
 import { authService } from '../services/auth.service';
 import { tokenBlacklistRepository } from '../models/token-blacklist.repository';
-import { messageRepository } from '../models/message.repository';
+import { messageRepository, Message } from '../models/message.repository';
 import { userRepository } from '../models/user.repository';
-import db from '../models/database';
 import { logger } from '../utils/logger';
 import { URL } from 'url';
+import jwt from 'jsonwebtoken';
+import { friendshipRepository } from '../models/friendship.repository';
+import { presenceService } from '../services/presence.service';
+import { sensitiveWordFilter } from '../utils/sensitive-filter';
+import { parseMentions } from '../utils/mention-parser';
+import { sectMuteService } from '../services/sect-mute.service';
+import { setWsRouter, WsRouter, WsBroadcastEnvelope, WsEvent } from './ws-broadcaster';
+import { wsBroadcaster } from './ws-broadcaster';
+import { auditService } from '../services/audit.service';
 
 // ==================== Types ====================
 
 interface AuthenticatedSocket extends WebSocket {
   userId: string;
   isAlive: boolean;
+  connectedAt: string;
 }
 
 interface WSMessage {
-  type: 'chat_message' | 'typing' | 'read_receipt' | 'ping' | 'join_room' | 'leave_room';
+  type:
+    | 'chat_message'
+    | 'typing'
+    | 'read_receipt'
+    | 'ping'
+    | 'join_room'
+    | 'leave_room'
+    | 'recall_message'
+    | 'edit_message'
+    | 'add_reaction'
+    | 'remove_reaction'
+    | 'sync_request'
+    | 'fetch_offline';
   roomId?: string;
   content?: string;
   messageType?: string;
   messageId?: string;
+  clientMsgId?: string;
+  replyToMessageId?: string;
+  emoji?: string;
+  lastSyncMessageId?: string;
+  mediaUrl?: string;
+  mediaMeta?: any;
+  // T1.3: 多端同步 — 客户端传递它缓存的 last_modified_at 用于 server-wins 冲突检测
+  lastModifiedAt?: string;
 }
 
 interface OnlineUser {
@@ -33,19 +85,13 @@ interface OnlineUser {
 
 // ==================== State ====================
 
-// Map<roomId, Set<socket>> - which sockets are subscribed to which rooms
 const roomMembers = new Map<string, Set<AuthenticatedSocket>>();
-
-// Map<userId, Set<socket>> - a user may have multiple connections (tabs/devices)
 const userSockets = new Map<string, Set<AuthenticatedSocket>>();
-
-// Map<socket, Set<roomId>> - which rooms a socket has joined
 const socketRooms = new Map<AuthenticatedSocket, Set<string>>();
 
-// Rate limiting: per-socket message counters (reset every minute)
 const rateLimitMap = new Map<AuthenticatedSocket, { count: number; resetAt: number }>();
-const RATE_LIMIT_MAX = 60; // max messages per window
-const RATE_LIMIT_WINDOW = 60_000; // 1 minute
+const RATE_LIMIT_MAX = 60;
+const RATE_LIMIT_WINDOW = 60_000;
 
 function checkRateLimit(socket: AuthenticatedSocket): boolean {
   const now = Date.now();
@@ -61,6 +107,10 @@ function checkRateLimit(socket: AuthenticatedSocket): boolean {
 function cleanupRateLimit(socket: AuthenticatedSocket): void {
   rateLimitMap.delete(socket);
 }
+
+// 心跳超时（90s 无心跳视为离线）
+const HEARTBEAT_TIMEOUT_MS = 90_000;
+const lastPongAt = new Map<AuthenticatedSocket, number>();
 
 // ==================== Helpers ====================
 
@@ -130,14 +180,12 @@ function unregisterUserSocket(userId: string, socket: AuthenticatedSocket): void
   }
 }
 
-/** Send a JSON message to a single socket */
 function sendTo(socket: WebSocket, data: object): void {
   if (socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify(data));
   }
 }
 
-/** Broadcast a message to all sockets in a room, optionally excluding one */
 function broadcastToRoom(roomId: string, data: object, exclude?: AuthenticatedSocket): void {
   const room = roomMembers.get(roomId);
   if (!room) return;
@@ -150,7 +198,6 @@ function broadcastToRoom(roomId: string, data: object, exclude?: AuthenticatedSo
   }
 }
 
-/** Get list of online user IDs in a room */
 function getOnlineUsersInRoom(roomId: string): string[] {
   const room = roomMembers.get(roomId);
   if (!room) return [];
@@ -162,9 +209,8 @@ function getOnlineUsersInRoom(roomId: string): string[] {
   return Array.from(userIds);
 }
 
-/** Build an OnlineUser object for presence info */
-function buildOnlineUser(userId: string): OnlineUser | null {
-  const user = userRepository.findById(userId);
+async function buildOnlineUser(userId: string): Promise<OnlineUser | null> {
+  const user = await userRepository.findById(userId);
   if (!user) return null;
   return {
     userId: user.id,
@@ -174,10 +220,180 @@ function buildOnlineUser(userId: string): OnlineUser | null {
   };
 }
 
+function broadcastPresence(userId: string, online: boolean): void {
+  // 仅推送给同房间成员和好友（避免全量广播）
+  const envelope: WsBroadcastEnvelope = {
+    event: 'presence' as WsEvent,
+    data: { user_id: userId, online },
+    ts: new Date().toISOString(),
+  };
+
+  const json = JSON.stringify(envelope);
+  const targets = new Set<string>();
+
+  // 1. 收集同房间成员
+  for (const [, rooms] of socketRooms) {
+    for (const roomId of rooms) {
+      const room = roomMembers.get(roomId);
+      if (room) {
+        for (const s of room) {
+          if (s.userId !== userId) targets.add(s.userId);
+        }
+      }
+    }
+  }
+
+  // 2. 异步收集好友（fire-and-forget）
+  (async () => {
+    try {
+      const friends = await friendshipRepository.getFriends(userId);
+      for (const f of friends) {
+        const fid = f.user_id === userId ? f.friend_id : f.user_id;
+        targets.add(fid);
+      }
+    } catch {
+      // best-effort
+    }
+
+    for (const targetId of targets) {
+      const sockets = userSockets.get(targetId);
+      if (sockets) {
+        for (const s of sockets) {
+          if (s.readyState === WebSocket.OPEN) {
+            s.send(json);
+          }
+        }
+      }
+    }
+  })();
+
+  // 3. 给用户自身也推一份
+  const userSocketSet = userSockets.get(userId);
+  if (userSocketSet) {
+    for (const s of userSocketSet) {
+      if (s.readyState === WebSocket.OPEN) {
+        s.send(json);
+      }
+    }
+  }
+}
+
+/**
+ * 黑名单校验：私聊场景下，sender 是否被 receiver 拉黑
+ */
+async function isBlockedByAnyRoomMember(roomId: string, senderId: string): Promise<boolean> {
+  const room = await messageRepository.findRoomById(roomId);
+  if (!room || room.type !== 'private') return false;
+
+  const otherMembers = await messageRepository.getOtherRoomMembers(roomId, senderId);
+  for (const memberId of otherMembers) {
+    if (await friendshipRepository.isBlocked(senderId, memberId)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * 检测 sender 在宗门房间内是否被禁言
+ */
+async function getSectForRoom(roomId: string): Promise<string | null> {
+  const room = await messageRepository.findRoomById(roomId);
+  return room?.sect_id ?? null;
+}
+
+// ==================== 路由器实现（注入到 ws-broadcaster） ====================
+
+const _router: WsRouter = {
+  sendToUser(userId: string, payload: WsBroadcastEnvelope): number {
+    const sockets = userSockets.get(userId);
+    if (!sockets || sockets.size === 0) return 0;
+    const json = JSON.stringify(payload);
+    let count = 0;
+    for (const s of sockets) {
+      if (s.readyState === WebSocket.OPEN) {
+        s.send(json);
+        count++;
+      }
+    }
+    return count;
+  },
+  sendToRoom(roomId: string, payload: WsBroadcastEnvelope, excludeUserId?: string): number {
+    const room = roomMembers.get(roomId);
+    if (!room) return 0;
+    const json = JSON.stringify(payload);
+    let count = 0;
+    for (const s of room) {
+      if (excludeUserId && s.userId === excludeUserId) continue;
+      if (s.readyState === WebSocket.OPEN) {
+        s.send(json);
+        count++;
+      }
+    }
+    return count;
+  },
+  sendToTopic(topic: string, payload: WsBroadcastEnvelope): number {
+    const json = JSON.stringify(payload);
+    let count = 0;
+    if (topic === '*') {
+      for (const sockets of userSockets.values()) {
+        for (const s of sockets) {
+          if (s.readyState === WebSocket.OPEN) {
+            s.send(json);
+            count++;
+          }
+        }
+      }
+      return count;
+    }
+    // room:xxx
+    if (topic.startsWith('room:')) {
+      const roomId = topic.substring(5);
+      const room = roomMembers.get(roomId);
+      if (room) {
+        for (const s of room) {
+          if (s.readyState === WebSocket.OPEN) {
+            s.send(json);
+            count++;
+          }
+        }
+      }
+    }
+    // user:xxx
+    if (topic.startsWith('user:')) {
+      const uid = topic.substring(5);
+      const sockets = userSockets.get(uid);
+      if (sockets) {
+        for (const s of sockets) {
+          if (s.readyState === WebSocket.OPEN) {
+            s.send(json);
+            count++;
+          }
+        }
+      }
+    }
+    return count;
+  },
+  getOnlineUserIds(): string[] {
+    return Array.from(userSockets.keys());
+  },
+  isOnline(userId: string): boolean {
+    const sockets = userSockets.get(userId);
+    if (!sockets) return false;
+    for (const s of sockets) {
+      if (s.readyState === WebSocket.OPEN) return true;
+    }
+    return false;
+  },
+};
+
+// 在模块加载时注入到 broadcaster
+setWsRouter(_router);
+
 // ==================== Message Handlers ====================
 
-function handleChatMessage(socket: AuthenticatedSocket, msg: WSMessage): void {
-  const { roomId, content, messageType } = msg;
+async function handleChatMessage(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
+  const { roomId, content, messageType, clientMsgId, replyToMessageId, mediaUrl, mediaMeta } = msg;
 
   if (!roomId || !content || !content.trim()) {
     sendTo(socket, { type: 'error', message: 'roomId and content are required' });
@@ -189,29 +405,54 @@ function handleChatMessage(socket: AuthenticatedSocket, msg: WSMessage): void {
     return;
   }
 
-  // Validate message type
-  const allowedTypes = ['text', 'image'];
+  const allowedTypes = ['text', 'image', 'voice', 'video', 'file', 'location', 'card'];
   if (messageType && !allowedTypes.includes(messageType)) {
     sendTo(socket, { type: 'error', message: 'Invalid message type' });
     return;
   }
 
-  // Verify room membership
-  if (!messageRepository.isRoomMember(roomId, socket.userId)) {
+  // 校验 room 成员
+  const isMember = await messageRepository.isRoomMember(roomId, socket.userId);
+  if (!isMember) {
     sendTo(socket, { type: 'error', message: 'Not a member of this room' });
     return;
   }
 
-  // Persist the message via the existing repository
-  const savedMessage = messageRepository.sendMessage(
+  // 黑名单校验
+  if (await isBlockedByAnyRoomMember(roomId, socket.userId)) {
+    sendTo(socket, { type: 'error', code: 'BLOCKED', message: '你已被对方屏蔽，无法发送消息' });
+    return;
+  }
+
+  // 宗门禁言校验
+  const sectId = await getSectForRoom(roomId);
+  if (sectId && (await sectMuteService.isMuted(sectId, socket.userId))) {
+    sendTo(socket, { type: 'error', code: 'MUTED', message: '你已被禁言，无法在宗门频道发言' });
+    return;
+  }
+
+  // 敏感词过滤
+  const filteredContent = sensitiveWordFilter.filter(content.trim());
+
+  const savedMessage = await messageRepository.sendMessage(
     roomId,
     socket.userId,
-    content.trim(),
+    filteredContent,
     messageType || 'text',
+    { clientMsgId, replyToMessageId, mediaUrl, mediaMeta },
   );
 
-  // Fetch sender info for the broadcast payload
-  const sender = userRepository.findById(socket.userId);
+  const sender = await userRepository.findById(socket.userId);
+
+  // @-mention 解析
+  const mentionedUsernames = parseMentions(filteredContent);
+  const mentionedUserIds: string[] = [];
+  if (mentionedUsernames.length > 0) {
+    const users = await userRepository.findIdsByUsernames(mentionedUsernames);
+    mentionedUserIds.push(...users.map(u => u.id));
+  }
+
+  // 构造广播消息
   const broadcastPayload = {
     type: 'new_message',
     roomId,
@@ -219,31 +460,60 @@ function handleChatMessage(socket: AuthenticatedSocket, msg: WSMessage): void {
       ...savedMessage,
       sender_name: sender?.nickname || sender?.username || 'unknown',
       sender_avatar: sender?.avatar || null,
+      mentions: mentionedUserIds,
     },
+    clientMsgId,
   };
 
-  // Broadcast to everyone in the room (including sender for confirmation)
   broadcastToRoom(roomId, broadcastPayload);
 
-  // If this is a private room, also send a push notification to the other member
-  const room = messageRepository.findRoomById(roomId);
-  if (room && room.type === 'private') {
-    const members = db.prepare(
-      'SELECT user_id FROM chat_room_members WHERE room_id = ? AND user_id != ?',
-    ).all(roomId, socket.userId) as { user_id: string }[];
+  // 给 sender 发 ack（用于客户端去重）
+  sendTo(socket, {
+    type: 'message_ack',
+    clientMsgId,
+    messageId: savedMessage.id,
+    serverTs: savedMessage.created_at,
+    roomId,
+  });
 
-    for (const m of members) {
-      // Send a lightweight notification to the recipient's other connections
-      const recipientSockets = userSockets.get(m.user_id);
+  // @ 提醒：通过 DND 感知的广播器推送给被 @ 用户
+  if (mentionedUserIds.length > 0) {
+    for (const uid of mentionedUserIds) {
+      if (uid === socket.userId) continue;
+      const dndResult = await wsBroadcaster.toUserWithDnd(uid, 'notification', {
+        type: 'mention',
+        room_id: roomId,
+        message_id: savedMessage.id,
+        sender_id: socket.userId,
+        sender_name: sender?.nickname || sender?.username,
+        preview: filteredContent.substring(0, 80),
+      }, { topic: `user:${uid}`, persist: false, skipPush: true });
+      if (dndResult.dnd) {
+        logger.info(`Notification suppressed: dnd user=${uid} type=mention`);
+      }
+    }
+  }
+
+  // 私聊离线通知（含 DND 检查）
+  const room = await messageRepository.findRoomById(roomId);
+  if (room && room.type === 'private') {
+    const otherMembers = await messageRepository.getOtherRoomMembers(roomId, socket.userId);
+
+    for (const memberId of otherMembers) {
+      const recipientSockets = userSockets.get(memberId);
       if (recipientSockets) {
         for (const s of recipientSockets) {
-          // Only notify sockets that are NOT already in this room
           const rooms = socketRooms.get(s);
           if (!rooms || !rooms.has(roomId)) {
+            // DND 检查：勿扰时段不推送 room_notification（避免 toast）
+            if (await wsBroadcaster.isInDnd(memberId)) {
+              logger.info(`Notification suppressed: dnd user=${memberId} type=room_notification`);
+              continue;
+            }
             sendTo(s, {
               type: 'room_notification',
               roomId,
-              preview: content.trim().substring(0, 50),
+              preview: filteredContent.substring(0, 50),
               sender_name: sender?.nickname || sender?.username || 'unknown',
             });
           }
@@ -253,31 +523,31 @@ function handleChatMessage(socket: AuthenticatedSocket, msg: WSMessage): void {
   }
 }
 
-function handleTyping(socket: AuthenticatedSocket, msg: WSMessage): void {
+async function handleTyping(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
   const { roomId } = msg;
   if (!roomId) return;
 
-  if (!messageRepository.isRoomMember(roomId, socket.userId)) return;
+  const isMember = await messageRepository.isRoomMember(roomId, socket.userId);
+  if (!isMember) return;
 
-  const sender = userRepository.findById(socket.userId);
+  const sender = await userRepository.findById(socket.userId);
   broadcastToRoom(roomId, {
     type: 'typing',
     roomId,
     userId: socket.userId,
     nickname: sender?.nickname || sender?.username || 'unknown',
-  }, socket); // exclude sender
+  }, socket);
 }
 
-function handleReadReceipt(socket: AuthenticatedSocket, msg: WSMessage): void {
+async function handleReadReceipt(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
   const { roomId } = msg;
   if (!roomId) return;
 
-  if (!messageRepository.isRoomMember(roomId, socket.userId)) return;
+  const isMember = await messageRepository.isRoomMember(roomId, socket.userId);
+  if (!isMember) return;
 
-  // Mark as read in DB
-  messageRepository.markRoomRead(roomId, socket.userId);
+  await messageRepository.markRoomRead(roomId, socket.userId);
 
-  // Notify other members in the room
   broadcastToRoom(roomId, {
     type: 'read_receipt',
     roomId,
@@ -286,19 +556,19 @@ function handleReadReceipt(socket: AuthenticatedSocket, msg: WSMessage): void {
   }, socket);
 }
 
-function handleJoinRoom(socket: AuthenticatedSocket, msg: WSMessage): void {
+async function handleJoinRoom(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
   const { roomId } = msg;
   if (!roomId) return;
 
-  if (!messageRepository.isRoomMember(roomId, socket.userId)) {
+  const isMember = await messageRepository.isRoomMember(roomId, socket.userId);
+  if (!isMember) {
     sendTo(socket, { type: 'error', message: 'Not a member of this room' });
     return;
   }
 
   addSocketToRoom(socket, roomId);
 
-  // Notify others in the room
-  const sender = userRepository.findById(socket.userId);
+  const sender = await userRepository.findById(socket.userId);
   broadcastToRoom(roomId, {
     type: 'user_joined',
     roomId,
@@ -306,7 +576,6 @@ function handleJoinRoom(socket: AuthenticatedSocket, msg: WSMessage): void {
     nickname: sender?.nickname || sender?.username || 'unknown',
   }, socket);
 
-  // Send current online users in this room to the joining user
   const onlineUserIds = getOnlineUsersInRoom(roomId);
   sendTo(socket, {
     type: 'room_presence',
@@ -315,15 +584,16 @@ function handleJoinRoom(socket: AuthenticatedSocket, msg: WSMessage): void {
   });
 }
 
-function handleLeaveRoom(socket: AuthenticatedSocket, msg: WSMessage): void {
+async function handleLeaveRoom(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
   const { roomId } = msg;
   if (!roomId) return;
 
-  if (!messageRepository.isRoomMember(roomId, socket.userId)) return;
+  const isMember = await messageRepository.isRoomMember(roomId, socket.userId);
+  if (!isMember) return;
 
   removeSocketFromRoom(socket, roomId);
 
-  const sender = userRepository.findById(socket.userId);
+  const sender = await userRepository.findById(socket.userId);
   broadcastToRoom(roomId, {
     type: 'user_left',
     roomId,
@@ -332,10 +602,182 @@ function handleLeaveRoom(socket: AuthenticatedSocket, msg: WSMessage): void {
   });
 }
 
+async function handleRecallMessage(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
+  const { roomId, messageId } = msg;
+  if (!roomId || !messageId) {
+    sendTo(socket, { type: 'error', message: 'roomId and messageId are required' });
+    return;
+  }
+
+  const result = await messageRepository.recallMessage(messageId, socket.userId);
+  if (!result.ok) {
+    sendTo(socket, { type: 'error', code: 'RECALL_FAILED', message: result.reason });
+    // 审计：撤回被拒
+    void auditService.record(socket.userId, 'recall_rejected', { type: 'message', id: messageId }, {
+      reason: result.reason,
+      room_id: roomId,
+    });
+    return;
+  }
+
+  // 审计：撤回成功
+  void auditService.record(socket.userId, 'recall_message', { type: 'message', id: messageId }, {
+    room_id: roomId,
+  });
+
+  broadcastToRoom(roomId, {
+    type: 'message_recalled',
+    roomId,
+    messageId,
+    message: result.message,
+    userId: socket.userId,
+  });
+}
+
+async function handleEditMessage(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
+  const { roomId, messageId, content, lastModifiedAt } = msg;
+  if (!roomId || !messageId || !content) {
+    sendTo(socket, { type: 'error', message: 'roomId, messageId, content are required' });
+    return;
+  }
+
+  if (content.length > 5000) {
+    sendTo(socket, { type: 'error', message: '消息内容最多5000个字符' });
+    return;
+  }
+
+  const filtered = sensitiveWordFilter.filter(content.trim());
+  const result = await messageRepository.editMessage(
+    messageId,
+    socket.userId,
+    filtered,
+    typeof lastModifiedAt === 'string' ? lastModifiedAt : null,
+  );
+  if (!result.ok) {
+    // T1.3：server-wins 冲突 → 把服务端当前版本推回客户端
+    if (result.conflict && result.message) {
+      sendTo(socket, {
+        type: 'message_updated',
+        roomId,
+        messageId,
+        message: result.message,
+        conflict: true,
+        reason: result.reason,
+      });
+      return;
+    }
+    sendTo(socket, { type: 'error', code: 'EDIT_FAILED', message: result.reason });
+    return;
+  }
+
+  broadcastToRoom(roomId, {
+    type: 'message_updated',
+    roomId,
+    messageId,
+    message: result.message,
+  });
+}
+
+async function handleAddReaction(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
+  const { roomId, messageId, emoji } = msg;
+  if (!roomId || !messageId || !emoji) {
+    sendTo(socket, { type: 'error', message: 'roomId, messageId, emoji are required' });
+    return;
+  }
+
+  if (emoji.length > 16) {
+    sendTo(socket, { type: 'error', message: 'Invalid emoji' });
+    return;
+  }
+
+  const isMember = await messageRepository.isRoomMember(roomId, socket.userId);
+  if (!isMember) {
+    sendTo(socket, { type: 'error', message: 'Not a member of this room' });
+    return;
+  }
+
+  await messageRepository.addReaction(messageId, socket.userId, emoji);
+
+  // 通知整个房间
+  const reactions = await messageRepository.getReactions(messageId);
+  broadcastToRoom(roomId, {
+    type: 'reaction_added',
+    roomId,
+    messageId,
+    userId: socket.userId,
+    emoji,
+    reactions,
+  });
+}
+
+async function handleRemoveReaction(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
+  const { roomId, messageId, emoji } = msg;
+  if (!roomId || !messageId || !emoji) {
+    sendTo(socket, { type: 'error', message: 'roomId, messageId, emoji are required' });
+    return;
+  }
+
+  const removed = await messageRepository.removeReaction(messageId, socket.userId, emoji);
+  if (removed) {
+    const reactions = await messageRepository.getReactions(messageId);
+    broadcastToRoom(roomId, {
+      type: 'reaction_removed',
+      roomId,
+      messageId,
+      userId: socket.userId,
+      emoji,
+      reactions,
+    });
+  }
+}
+
+async function handleSyncRequest(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
+  const { lastSyncMessageId } = msg;
+  // 拉取所有房间自 lastSyncMessageId 以来的新消息
+  // 简化实现：返回每个房间的最新 20 条
+  try {
+    const rooms = await messageRepository.getUserRoomsBasic(socket.userId);
+
+    const roomData: any[] = [];
+    for (const r of rooms) {
+      const messages = await messageRepository.getRoomMessages(r.id, 20);
+      const unread = await messageRepository.getUnreadCount(r.id, socket.userId);
+      roomData.push({
+        room_id: r.id,
+        type: r.type,
+        messages: messages.reverse(),
+        unread_count: unread,
+      });
+    }
+
+    sendTo(socket, {
+      type: 'sync_response',
+      rooms: roomData,
+      serverTs: new Date().toISOString(),
+    });
+  } catch (err) {
+    logger.error('sync request failed', { error: (err as Error).message });
+  }
+}
+
+async function handleFetchOffline(socket: AuthenticatedSocket, msg: WSMessage): Promise<void> {
+  try {
+    const offline = await messageRepository.listOfflineMessages(socket.userId, 50);
+    sendTo(socket, {
+      type: 'offline_messages',
+      messages: offline,
+      serverTs: new Date().toISOString(),
+    });
+    // 标记已读
+    await messageRepository.markOfflineMessagesRead(socket.userId);
+  } catch (err) {
+    logger.error('fetch offline failed', { error: (err as Error).message });
+  }
+}
+
 // ==================== Connection Lifecycle ====================
 
-function handleConnection(socket: WebSocket, req: IncomingMessage): void {
-  // -- Authenticate via query param token --
+async function handleConnection(socket: WebSocket, req: IncomingMessage): Promise<void> {
   const url = new URL(req.url || '/', `http://${req.headers.host}`);
   const token = url.searchParams.get('token');
 
@@ -349,16 +791,13 @@ function handleConnection(socket: WebSocket, req: IncomingMessage): void {
   try {
     decoded = authService.verifyToken(token);
 
-    // Check token blacklist
-    if (decoded.jti && authService.isTokenBlacklisted(decoded.jti)) {
+    if (decoded.jti && (await authService.isTokenBlacklisted(decoded.jti))) {
       sendTo(socket, { type: 'error', message: 'Token has been revoked' });
       socket.close(4001, 'Token revoked');
       return;
     }
 
-    // Check password change revocation
-    const jwt = require('jsonwebtoken');
-    const revokedAt = tokenBlacklistRepository.getUserRevokedAt(decoded.userId);
+    const revokedAt = await tokenBlacklistRepository.getUserRevokedAt(decoded.userId);
     if (revokedAt) {
       try {
         const payload = jwt.decode(token) as { iat?: number } | null;
@@ -380,14 +819,14 @@ function handleConnection(socket: WebSocket, req: IncomingMessage): void {
   const authSocket = socket as AuthenticatedSocket;
   authSocket.userId = decoded.userId;
   authSocket.isAlive = true;
+  authSocket.connectedAt = new Date().toISOString();
 
-  // Register this socket
   registerUserSocket(decoded.userId, authSocket);
+  lastPongAt.set(authSocket, Date.now());
 
-  const user = userRepository.findById(decoded.userId);
+  const user = await userRepository.findById(decoded.userId);
   logger.info(`WebSocket connected: user=${decoded.userId} nickname=${user?.nickname || 'unknown'}`);
 
-  // Send welcome / confirmation
   sendTo(authSocket, {
     type: 'connected',
     userId: decoded.userId,
@@ -395,9 +834,11 @@ function handleConnection(socket: WebSocket, req: IncomingMessage): void {
     timestamp: new Date().toISOString(),
   });
 
-  // -- Handle incoming messages --
+  // 通知其他人：该用户上线
+  broadcastPresence(decoded.userId, true);
+  void presenceService.touchLastSeen(decoded.userId);
+
   socket.on('message', (raw) => {
-    // Rate limiting
     if (!checkRateLimit(authSocket)) {
       sendTo(authSocket, { type: 'error', message: '消息发送过于频繁，请稍后再试' });
       return;
@@ -411,56 +852,87 @@ function handleConnection(socket: WebSocket, req: IncomingMessage): void {
       return;
     }
 
-    switch (msg.type) {
-      case 'chat_message':
-        handleChatMessage(authSocket, msg);
-        break;
-      case 'typing':
-        handleTyping(authSocket, msg);
-        break;
-      case 'read_receipt':
-        handleReadReceipt(authSocket, msg);
-        break;
-      case 'join_room':
-        handleJoinRoom(authSocket, msg);
-        break;
-      case 'leave_room':
-        handleLeaveRoom(authSocket, msg);
-        break;
-      case 'ping':
-        sendTo(authSocket, { type: 'pong', timestamp: Date.now() });
-        break;
-      default:
-        sendTo(authSocket, { type: 'error', message: `Unknown message type: ${msg.type}` });
-    }
+    // Fire and forget - handlers are async, errors are logged but don't crash the socket
+    (async () => {
+      try {
+        switch (msg.type) {
+          case 'chat_message':
+            await handleChatMessage(authSocket, msg);
+            break;
+          case 'typing':
+            await handleTyping(authSocket, msg);
+            break;
+          case 'read_receipt':
+            await handleReadReceipt(authSocket, msg);
+            break;
+          case 'join_room':
+            await handleJoinRoom(authSocket, msg);
+            break;
+          case 'leave_room':
+            await handleLeaveRoom(authSocket, msg);
+            break;
+          case 'recall_message':
+            await handleRecallMessage(authSocket, msg);
+            break;
+          case 'edit_message':
+            await handleEditMessage(authSocket, msg);
+            break;
+          case 'add_reaction':
+            await handleAddReaction(authSocket, msg);
+            break;
+          case 'remove_reaction':
+            await handleRemoveReaction(authSocket, msg);
+            break;
+          case 'sync_request':
+            await handleSyncRequest(authSocket, msg);
+            break;
+          case 'fetch_offline':
+            await handleFetchOffline(authSocket, msg);
+            break;
+          case 'ping':
+            sendTo(authSocket, { type: 'pong', timestamp: Date.now() });
+            break;
+          default:
+            sendTo(authSocket, { type: 'error', message: `Unknown message type: ${msg.type}` });
+        }
+      } catch (err) {
+        logger.error(`WebSocket handler error for user=${decoded.userId}`, { error: (err as Error).message });
+        sendTo(authSocket, { type: 'error', message: 'Internal error processing message' });
+      }
+    })();
   });
 
-  // -- Handle pong for heartbeat --
   socket.on('pong', () => {
     authSocket.isAlive = true;
+    lastPongAt.set(authSocket, Date.now());
   });
 
-  // -- Handle disconnection --
-  socket.on('close', (code, reason) => {
+  socket.on('close', async (code, reason) => {
     logger.info(`WebSocket disconnected: user=${decoded.userId} code=${code} reason=${reason}`);
 
-    // Notify all rooms this socket was in
     const rooms = socketRooms.get(authSocket);
+    const nickname = user?.nickname || user?.username || 'unknown';
     if (rooms) {
       for (const roomId of rooms) {
         broadcastToRoom(roomId, {
           type: 'user_left',
           roomId,
           userId: decoded.userId,
-          nickname: user?.nickname || user?.username || 'unknown',
+          nickname,
         });
       }
     }
 
-    // Cleanup
     removeSocketFromAllRooms(authSocket);
     unregisterUserSocket(decoded.userId, authSocket);
     cleanupRateLimit(authSocket);
+    lastPongAt.delete(authSocket);
+
+    // 如果该用户没有任何连接了 → 标记离线
+    if (!userSockets.has(decoded.userId)) {
+      await presenceService.markOffline(decoded.userId);
+      broadcastPresence(decoded.userId, false);
+    }
   });
 
   socket.on('error', (err) => {
@@ -470,29 +942,41 @@ function handleConnection(socket: WebSocket, req: IncomingMessage): void {
 
 // ==================== Server Setup ====================
 
-// Heartbeat interval handle (so it can be cleaned up)
 let heartbeatInterval: ReturnType<typeof setInterval> | null = null;
 
-/**
- * Attach a WebSocket server to an existing HTTP server.
- * Call this once after creating the HTTP server in index.ts.
- */
 export function setupWebSocket(server: Server): WebSocketServer {
   const wss = new WebSocketServer({
     server,
     path: '/ws',
-    maxPayload: 64 * 1024, // 64KB 限制，防止超大消息耗尽内存
+    maxPayload: 64 * 1024,
   });
 
-  wss.on('connection', handleConnection);
+  wss.on('connection', (socket, req) => {
+    handleConnection(socket, req).catch((err) => {
+      logger.error('WebSocket connection handler error', { error: err.message });
+      try {
+        socket.close(1011, 'Internal error');
+      } catch {
+        // ignore
+      }
+    });
+  });
 
-  // Heartbeat: ping every 30s, terminate if no pong within 10s
   heartbeatInterval = setInterval(() => {
+    const now = Date.now();
     wss.clients.forEach((ws) => {
       const socket = ws as AuthenticatedSocket;
-      if (!socket.isAlive) {
+      // 心跳超时检测
+      const lastPong = lastPongAt.get(socket);
+      if (lastPong && now - lastPong > HEARTBEAT_TIMEOUT_MS) {
         logger.warn(`WebSocket heartbeat timeout, terminating user=${socket.userId || 'unknown'}`);
-        return socket.terminate();
+        socket.terminate();
+        return;
+      }
+      if (!socket.isAlive) {
+        logger.warn(`WebSocket marked dead, terminating user=${socket.userId || 'unknown'}`);
+        socket.terminate();
+        return;
       }
       socket.isAlive = false;
       socket.ping();
@@ -510,9 +994,6 @@ export function setupWebSocket(server: Server): WebSocketServer {
   return wss;
 }
 
-/**
- * Graceful shutdown helper - call from the app shutdown handler.
- */
 export function shutdownWebSocket(wss: WebSocketServer): void {
   if (heartbeatInterval) {
     clearInterval(heartbeatInterval);
@@ -537,4 +1018,5 @@ export {
   getOnlineUsersInRoom,
   buildOnlineUser,
   broadcastToRoom,
+  broadcastPresence,
 };

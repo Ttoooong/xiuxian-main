@@ -8,10 +8,10 @@ const router = Router();
 
 router.use(authMiddleware);
 
-router.get('/overview', (req, res, next: NextFunction) => {
+router.get('/overview', async (req, res, next: NextFunction) => {
   try {
     const userId = req.userId!;
-    const cultivation = userRepository.getCultivation(userId);
+    const cultivation = await userRepository.getCultivation(userId);
 
     if (!cultivation) {
       res.status(404).json({
@@ -23,24 +23,24 @@ router.get('/overview', (req, res, next: NextFunction) => {
     }
 
     const today = new Date().toISOString().split('T')[0];
-    const todayRecord = dailyQiRepository.findByUserAndDate(userId, today);
-    const todayMeditation = meditationRepository.getTotalMinutesToday(userId);
+    const todayRecord = await dailyQiRepository.findByUserAndDate(userId, today);
+    const todayMeditation = await meditationRepository.getTotalMinutesToday(userId);
 
     const todayQiEarned = todayRecord?.qi_earned || 0;
     const todayBonus = todayRecord?.qi_bonus || 0;
     // 使用实际冥想记录的真气（含功法加成），而非硬编码基础值
-    const todayMeditationQi = meditationRepository.getTotalQiFromMeditation(userId, today);
+    const todayMeditationQi = await meditationRepository.getTotalQiFromMeditation(userId, today);
 
     // 查询本周真气总量（统一使用UTC）
     const now = new Date();
     const dayOfWeek = now.getUTCDay() === 0 ? 6 : now.getUTCDay() - 1; // 周一为0
     const weekStartDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - dayOfWeek)).toISOString().split('T')[0];
-    const weeklyRecords = dailyQiRepository.findByUserAndDateRange(userId, weekStartDate, today);
+    const weeklyRecords = await dailyQiRepository.findByUserAndDateRange(userId, weekStartDate, today);
     const weeklyQiEarned = weeklyRecords.reduce((sum, r) => sum + r.qi_earned + r.qi_bonus, 0);
 
     // 查询本月真气总量（统一使用UTC）
     const monthStartDate = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
-    const monthlyRecords = dailyQiRepository.findByUserAndDateRange(userId, monthStartDate, today);
+    const monthlyRecords = await dailyQiRepository.findByUserAndDateRange(userId, monthStartDate, today);
     const monthlyQiEarned = monthlyRecords.reduce((sum, r) => sum + r.qi_earned + r.qi_bonus, 0);
 
     res.json({
@@ -80,14 +80,14 @@ router.get('/overview', (req, res, next: NextFunction) => {
   }
 });
 
-router.get('/logs', (req, res, next: NextFunction) => {
+router.get('/logs', async (req, res, next: NextFunction) => {
   try {
     const userId = req.userId!;
     const days = Math.min(parseInt(req.query.days as string) || 7, 365);
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 200);
 
-    const dailyRecords = dailyQiRepository.getHistory(userId, days);
-    const meditationRecords = meditationRepository.getUserMeditationHistory(userId, limit);
+    const dailyRecords = await dailyQiRepository.getHistory(userId, days);
+    const meditationRecords = await meditationRepository.getUserMeditationHistory(userId, limit);
 
     const startDate = new Date(Date.now() - days * 86400000).toISOString().split('T')[0];
 
@@ -119,7 +119,7 @@ router.get('/logs', (req, res, next: NextFunction) => {
     // 计算查询范围之前的历史余额（健康数据 + 冥想记录）
     const todayDate = new Date().toISOString().split('T')[0];
     const firstLogDate = logs.length > 0 ? logs[0].created_at.split('T')[0] : todayDate;
-    const allBeforeRange = dailyQiRepository.findByUserAndDateRange(userId, '2000-01-01', firstLogDate);
+    const allBeforeRange = await dailyQiRepository.findByUserAndDateRange(userId, '2000-01-01', firstLogDate);
     let runningBalance = allBeforeRange.reduce((sum, r) => sum + r.qi_earned + r.qi_bonus, 0);
     // 减去第一天的（因为 findByUserAndDateRange 是闭区间）
     if (logs.length > 0) {
@@ -127,7 +127,7 @@ router.get('/logs', (req, res, next: NextFunction) => {
       runningBalance -= firstDayRecords.reduce((sum, r) => sum + r.qi_earned + r.qi_bonus, 0);
     }
     // 加上范围前的冥想记录真气
-    const allMeditationBefore = meditationRepository.getUserMeditationHistory(userId, 10000)
+    const allMeditationBefore = (await meditationRepository.getUserMeditationHistory(userId, 10000))
       .filter(r => r.session_date < firstLogDate);
     runningBalance += allMeditationBefore.reduce((sum, r) => sum + r.qi_earned, 0);
 

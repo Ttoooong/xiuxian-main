@@ -27,4 +27,12 @@ router.post('/:sectId/transfer/:targetUserId', sectController.transferLeadership
 router.post('/:sectId/upgrade', sectController.upgradeSect.bind(sectController));
 router.delete('/:sectId', sectController.dismissSect.bind(sectController));
 
+// ============ 加入申请（Plan 2 T4.3）============
+// 注意：固定路径必须放在 `:sectId` 之前，否则会被通配匹配掉
+router.get('/join-requests/mine', sectController.listMyJoinRequests.bind(sectController));
+router.post('/:sectId/join-request', sectController.submitJoinRequest.bind(sectController));
+router.get('/:sectId/join-requests', sectController.listPendingJoinRequests.bind(sectController));
+router.post('/join-requests/:requestId/cancel', sectController.cancelJoinRequest.bind(sectController));
+router.post('/join-requests/:requestId/review', sectController.reviewJoinRequest.bind(sectController));
+
 export default router;

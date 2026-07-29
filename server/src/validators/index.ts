@@ -1,5 +1,8 @@
 import Joi from 'joi';
 
+// 密码强度校验：至少8位，含字母和数字
+const passwordPattern = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
+
 // 注册验证（手机号注册）
 export const registerSchema = Joi.object({
   phone: Joi.string().pattern(/^1[3-9]\d{9}$/).required().messages({
@@ -7,10 +10,11 @@ export const registerSchema = Joi.object({
     'string.pattern.base': '手机号格式不正确',
     'any.required': '手机号是必填项',
   }),
-  password: Joi.string().min(6).max(100).required().messages({
+  password: Joi.string().min(8).max(100).pattern(passwordPattern).required().messages({
     'string.base': '密码必须是字符串',
     'string.min': '密码至少 {#limit} 个字符',
     'string.max': '密码最多 {#limit} 个字符',
+    'string.pattern.base': '密码必须包含字母和数字',
     'any.required': '密码是必填项',
   }),
   code: Joi.string().length(6).optional().messages({
@@ -115,9 +119,10 @@ export const resetPasswordSchema = Joi.object({
     'string.length': '验证码必须是6位',
     'any.required': '验证码是必填项',
   }),
-  new_password: Joi.string().min(6).max(100).required().messages({
+  new_password: Joi.string().min(8).max(100).pattern(passwordPattern).required().messages({
     'string.min': '新密码至少 {#limit} 个字符',
     'string.max': '新密码最多 {#limit} 个字符',
+    'string.pattern.base': '新密码必须包含字母和数字',
     'any.required': '新密码是必填项',
   }),
 }).options({ stripUnknown: true });
@@ -356,6 +361,7 @@ export const updateSettingsSchema = Joi.object({
   tribulation_reminder: Joi.number().integer().valid(0, 1).optional(),
   friend_request_notify: Joi.number().integer().valid(0, 1).optional(),
   sect_invite_notify: Joi.number().integer().valid(0, 1).optional(),
+  marketing_push: Joi.number().integer().valid(0, 1).optional(),
   language: Joi.string().max(10).optional(),
   theme: Joi.string().max(20).optional(),
   onboarding_completed: Joi.number().integer().valid(0, 1).optional(),

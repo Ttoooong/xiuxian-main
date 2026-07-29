@@ -71,8 +71,24 @@ class DeleteFriend extends FriendEvent {
 /// 拉黑用户
 class BlockUser extends FriendEvent {
   final String userId;
+  final String? reason;
 
-  const BlockUser(this.userId);
+  const BlockUser(this.userId, {this.reason});
+
+  @override
+  List<Object?> get props => [userId, reason];
+}
+
+/// 加载黑名单
+class LoadBlockedUsers extends FriendEvent {
+  const LoadBlockedUsers();
+}
+
+/// 解除拉黑
+class UnblockUser extends FriendEvent {
+  final String userId;
+
+  const UnblockUser(this.userId);
 
   @override
   List<Object?> get props => [userId];

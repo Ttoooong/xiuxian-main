@@ -1,5 +1,6 @@
 import { pillRepository, Pill, UserPill, PillEffect } from '../models/pill.repository';
 import { userRepository } from '../models/user.repository';
+import { withTransaction } from '../models/database';
 import { NotFoundError, ValidationError, ConflictError } from '../utils/errors';
 
 export interface PillInfo extends Pill {
@@ -17,13 +18,13 @@ export interface ActiveEffectInfo {
 
 export class PillService {
   // 获取丹药商店
-  getPillShop(): Pill[] {
-    return pillRepository.findAll();
+  async getPillShop(): Promise<Pill[]> {
+    return await pillRepository.findAll();
   }
 
   // 获取丹药详情
-  getPillDetail(pillId: string): Pill {
-    const pill = pillRepository.findById(pillId);
+  async getPillDetail(pillId: string): Promise<Pill> {
+    const pill = await pillRepository.findById(pillId);
     if (!pill) {
       throw new NotFoundError('丹药不存在');
     }
@@ -31,8 +32,8 @@ export class PillService {
   }
 
   // 获取用户丹药库存
-  getUserPills(userId: string): PillInfo[] {
-    const userPills = pillRepository.getUserPills(userId);
+  async getUserPills(userId: string): Promise<PillInfo[]> {
+    const userPills = await pillRepository.getUserPills(userId);
     return userPills.map(up => ({
       ...up,
       quantity: up.quantity,
@@ -40,8 +41,12 @@ export class PillService {
   }
 
   // 购买丹药
-  buyPill(userId: string, pillId: string, quantity: number = 1): { pill: Pill; quantity: number; currency: any; message: string } {
-    const pill = pillRepository.findById(pillId);
+  async buyPill(
+    userId: string,
+    pillId: string,
+    quantity: number = 1
+  ): Promise<{ pill: Pill; quantity: number; currency: any; message: string }> {
+    const pill = await pillRepository.findById(pillId);
     if (!pill) {
       throw new NotFoundError('丹药不存在');
     }
@@ -49,50 +54,111 @@ export class PillService {
     const currency = (pill as any).price_currency || 'copper';
     const totalCost = pill.price * quantity;
 
-    const { withTransactionSync } = require('../models/database');
-
-    return withTransactionSync(() => {
-      if (!userRepository.deductCurrency(userId, totalCost, currency)) {
+    return await withTransaction(async (tx) => {
+      const deducted = await userRepository.deductCurrency(userId, totalCost, currency as 'copper' | 'silver' | 'gold');
+      if (!deducted) {
         const currencyName = currency === 'silver' ? '银两' : currency === 'gold' ? '金锭' : '铜钱';
         throw new ValidationError(`${currencyName}不足，购买 ${quantity} 个「${pill.name}」需要 ${totalCost} ${currencyName}`);
       }
 
       // 添加丹药到库存
-      pillRepository.addUserPill(userId, pillId, quantity);
+      const existing = (await tx.get(
+        'SELECT * FROM user_pills WHERE user_id = ? AND pill_id = ?',
+        [userId, pillId]
+      )) as UserPill | null;
 
+      const now = new Date().toISOString();
+      if (existing) {
+        await tx.run(
+          `UPDATE user_pills SET quantity = quantity + ?, updated_at = ?
+           WHERE user_id = ? AND pill_id = ?`,
+          [quantity, now, userId, pillId]
+        );
+      } else {
+        const { v4: uuidv4 } = await import('uuid');
+        await tx.run(
+          `INSERT INTO user_pills (id, user_id, pill_id, quantity, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+          [uuidv4(), userId, pillId, quantity, now, now]
+        );
+      }
+
+      const freshCurrency = await userRepository.getCurrency(userId);
       return {
         pill,
         quantity,
-        currency: userRepository.getCurrency(userId),
+        currency: freshCurrency,
         message: `成功购买 ${quantity} 个「${pill.name}」`,
       };
     });
   }
 
   // 使用丹药
-  usePill(userId: string, pillId: string): { effect: PillEffect; pill: Pill; message: string } {
-    const pill = pillRepository.findById(pillId);
+  async usePill(userId: string, pillId: string): Promise<{ effect: PillEffect; pill: Pill; message: string }> {
+    const pill = await pillRepository.findById(pillId);
     if (!pill) {
       throw new NotFoundError('丹药不存在');
     }
 
-    // 检查库存
-    const quantity = pillRepository.getUserPillQuantity(userId, pillId);
+    const quantity = await pillRepository.getUserPillQuantity(userId, pillId);
     if (quantity <= 0) {
       throw new ConflictError('您没有该丹药');
     }
 
-    const { withTransactionSync } = require('../models/database');
-
-    return withTransactionSync(() => {
-      // 使用丹药
-      const success = pillRepository.useUserPill(userId, pillId);
-      if (!success) {
+    return await withTransaction(async (tx) => {
+      // 使用丹药（原子操作）
+      const useResult = await tx.run(
+        `UPDATE user_pills SET quantity = quantity - 1, updated_at = ?
+         WHERE user_id = ? AND pill_id = ? AND quantity > 0`,
+        [new Date().toISOString(), userId, pillId]
+      );
+      if (useResult.changes <= 0) {
         throw new ConflictError('使用丹药失败');
       }
 
-      // 创建效果
-      const effect = pillRepository.createPillEffect(userId, pillId, pill);
+      // 创建效果：同类型效果刷新而非叠加
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + pill.duration_hours * 60 * 60 * 1000);
+
+      const existing = (await tx.get(
+        `SELECT id FROM pill_effects
+         WHERE user_id = ? AND effect_type = ? AND expires_at > ?`,
+        [userId, pill.effect_type, now.toISOString()]
+      )) as { id: string } | null;
+
+      let effect: PillEffect;
+      if (existing) {
+        await tx.run(
+          `UPDATE pill_effects SET effect_value = ?, expires_at = ?, pill_id = ? WHERE id = ?`,
+          [pill.effect_value, expiresAt.toISOString(), pillId, existing.id]
+        );
+        effect = {
+          id: existing.id,
+          user_id: userId,
+          pill_id: pillId,
+          effect_type: pill.effect_type,
+          effect_value: pill.effect_value,
+          expires_at: expiresAt.toISOString(),
+          created_at: now.toISOString(),
+        };
+      } else {
+        const { v4: uuidv4 } = await import('uuid');
+        const id = uuidv4();
+        await tx.run(
+          `INSERT INTO pill_effects (id, user_id, pill_id, effect_type, effect_value, expires_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [id, userId, pillId, pill.effect_type, pill.effect_value, expiresAt.toISOString(), now.toISOString()]
+        );
+        effect = {
+          id,
+          user_id: userId,
+          pill_id: pillId,
+          effect_type: pill.effect_type,
+          effect_value: pill.effect_value,
+          expires_at: expiresAt.toISOString(),
+          created_at: now.toISOString(),
+        };
+      }
 
       return {
         effect,
@@ -103,11 +169,10 @@ export class PillService {
   }
 
   // 获取用户当前生效的丹药效果
-  getActiveEffects(userId: string): ActiveEffectInfo[] {
-    // 先清理过期效果
-    pillRepository.cleanExpiredEffects();
+  async getActiveEffects(userId: string): Promise<ActiveEffectInfo[]> {
+    await pillRepository.cleanExpiredEffects();
 
-    const effects = pillRepository.getActiveEffectsWithDetails(userId);
+    const effects = await pillRepository.getActiveEffectsWithDetails(userId);
     const now = new Date();
 
     return effects.map(e => ({
@@ -121,16 +186,15 @@ export class PillService {
   }
 
   // 获取特定类型效果的加成值
-  getEffectBonus(userId: string, effectType: string): number {
-    return pillRepository.getEffectValue(userId, effectType);
+  async getEffectBonus(userId: string, effectType: string): Promise<number> {
+    return await pillRepository.getEffectValue(userId, effectType);
   }
 
   // 应用丹药效果到真气计算
-  applyPillBonus(userId: string, baseQi: number, effectType: string): number {
-    const effectValue = pillRepository.getEffectValue(userId, effectType);
+  async applyPillBonus(userId: string, baseQi: number, effectType: string): Promise<number> {
+    const effectValue = await pillRepository.getEffectValue(userId, effectType);
     if (effectValue <= 0) return baseQi;
 
-    // effect_value 可能是倍数（如 2 表示翻倍）或加成（如 0.5 表示增加 50%）
     if (effectType === 'qi_double' || effectType === 'sleep_bonus') {
       return Math.floor(baseQi * effectValue);
     } else if (effectType === 'exercise_bonus') {
@@ -141,20 +205,20 @@ export class PillService {
   }
 
   // 检查是否有天劫减免效果
-  hasTribulationReduce(userId: string): { hasEffect: boolean; reduceRate: number } {
-    const effectValue = pillRepository.getEffectValue(userId, 'tribulation_reduce');
+  async hasTribulationReduce(userId: string): Promise<{ hasEffect: boolean; reduceRate: number }> {
+    const effectValue = await pillRepository.getEffectValue(userId, 'tribulation_reduce');
     return {
       hasEffect: effectValue > 0,
-      reduceRate: Math.min(effectValue, 1), // 最多减免 100%
+      reduceRate: Math.min(effectValue, 1),
     };
   }
 
   // 检查是否有突破简化效果
-  hasBreakthroughEase(userId: string): { hasEffect: boolean; easeRate: number } {
-    const effectValue = pillRepository.getEffectValue(userId, 'breakthrough_ease');
+  async hasBreakthroughEase(userId: string): Promise<{ hasEffect: boolean; easeRate: number }> {
+    const effectValue = await pillRepository.getEffectValue(userId, 'breakthrough_ease');
     return {
       hasEffect: effectValue > 0,
-      easeRate: Math.min(effectValue, 0.5), // 最多简化 50%
+      easeRate: Math.min(effectValue, 0.5),
     };
   }
 }

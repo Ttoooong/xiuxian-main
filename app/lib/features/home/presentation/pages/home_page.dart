@@ -7,6 +7,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/config/game_config_service.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/visual/visual.dart';
+import '../../../../core/widgets/error_view.dart';
+import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../core/widgets/app_dialog.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_event.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
@@ -19,6 +23,8 @@ import '../../../../core/network/api_client.dart';
 import '../bloc/home_bloc.dart';
 import '../bloc/home_event.dart';
 import '../bloc/home_state.dart';
+import '../../../../l10n/translations.dart';
+
 
 /// 首页
 class HomePage extends StatefulWidget {
@@ -36,36 +42,30 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     // 监听自动同步结果，同步成功时显示提示
-    _autoSyncSub = getIt<AutoSyncService>().onSyncResult.listen((result) {
+    _autoSyncSub = GetIt.I<AutoSyncService>().onSyncResult.listen((result) {
       if (!mounted) return;
       if (result.success && result.steps > 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('今日运动数据已自动同步（${result.steps}步，+${result.earnedQi}真气）'),
-            backgroundColor: Colors.green,
-            duration: const Duration(seconds: 3),
-          ),
+        AppSnackbar.success(
+          context,
+          tf('home.sync_result', {
+            'exercise': t('health.exercise'),
+            'sync': t('home.sync'),
+            'steps': '${result.steps}',
+            'earnedQi': '${result.earnedQi}',
+            'qi': t('common.qi'),
+          }),
         );
       } else if (result.noPermission) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('未授权健康数据权限，请在设置中开启'),
-            backgroundColor: Colors.amber.shade700,
-            duration: const Duration(seconds: 4),
-            action: SnackBarAction(
-              label: '去设置',
-              textColor: Colors.white,
-              onPressed: () => context.push('/health'),
-            ),
-          ),
+        AppSnackbar.showWithAction(
+          context,
+          tf('home.sync_no_permission', {'settings': t('settings.title')}),
+          tf('home.go_to_settings', {'settings': t('settings.title')}),
+          () => context.push('/health'),
         );
       } else if (result.error != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('健康数据同步失败：${result.error}'),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 3),
-          ),
+        AppSnackbar.error(
+          context,
+          tf('home.sync_failed', {'error': '${result.error}'}),
         );
       }
     });
@@ -92,7 +92,7 @@ class _HomePageState extends State<HomePage> {
           },
           child: IndexedStack(
             index: _currentIndex,
-            children: const [
+            children:  [
               _PracticeTab(), // 修炼
               _RealmTab(), // 境界
               _ProfileTab(), // 我的
@@ -108,18 +108,18 @@ class _HomePageState extends State<HomePage> {
     return BottomNavigationBar(
       currentIndex: _currentIndex,
       onTap: (index) => setState(() => _currentIndex = index),
-      items: const [
+      items:  [
         BottomNavigationBarItem(
           icon: Icon(Icons.self_improvement),
-          label: '修炼',
+          label: t('home.tab_practice'),
         ),
         BottomNavigationBarItem(
           icon: Icon(Icons.auto_awesome),
-          label: '境界',
+          label: t('realm.title'),
         ),
         BottomNavigationBarItem(
           icon: Icon(Icons.person),
-          label: '我的',
+          label: t('home.tab_profile'),
         ),
       ],
     );
@@ -135,20 +135,10 @@ class _PracticeTab extends StatelessWidget {
     return BlocBuilder<HomeBloc, HomeState>(
       builder: (context, homeState) {
         if (homeState is HomeError) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, size: 64, color: Colors.grey),
-                const SizedBox(height: 16),
-                Text(homeState.message, style: const TextStyle(color: Colors.grey)),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: () => context.read<HomeBloc>().add(LoadHomeData()),
-                  child: const Text('重试'),
-                ),
-              ],
-            ),
+          return ErrorView(
+            message: t('common.load_failed'),
+            detail: homeState.message,
+            onRetry: () => context.read<HomeBloc>().add(const LoadHomeData()),
           );
         }
 
@@ -221,7 +211,7 @@ class _PracticeTab extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          user?.nickname ?? '修仙者',
+                          user?.nickname ?? t('common.cultivator'),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 18,
@@ -271,8 +261,8 @@ class _PracticeTab extends StatelessWidget {
               Center(
                 child: Column(
                   children: [
-                    const Text(
-                      '今日真气',
+                    Text(
+                      t('home.today_qi'),
                       style: TextStyle(color: Colors.white70, fontSize: 14),
                     ),
                     const SizedBox(height: 8),
@@ -286,7 +276,7 @@ class _PracticeTab extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '境界加成 ${(user?.realm?.multiplier ?? 1.0).toStringAsFixed(1)}x',
+                      '${t('realm.title')} 加成 ${(user?.realm?.multiplier ?? 1.0).toStringAsFixed(1)}x',
                       style: const TextStyle(
                           color: Colors.white70, fontSize: 12),
                     ),
@@ -316,10 +306,10 @@ class _PracticeTab extends StatelessWidget {
                     color: AppTheme.trueQiColor.withValues(alpha:0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Icon(Icons.bolt, color: AppTheme.trueQiColor),
+                  child: const Icon(Icons.bolt, color: AppTheme.trueQiColor),
                 ),
                 const SizedBox(width: 12),
-                const Text('真气概览',
+                Text(t('home.qi_overview'),
                     style:
                         TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               ],
@@ -329,14 +319,14 @@ class _PracticeTab extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _buildStatItem(
-                    '今日真气', '${user?.trueQi ?? 0}', AppTheme.trueQiColor),
+                    '今日 ${t('common.qi')}', '${user?.trueQi ?? 0}', AppTheme.trueQiColor),
                 Container(
                     width: 1, height: 40, color: Colors.grey.shade300),
                 _buildStatItem(
-                    '总步数', '${user?.totalSteps ?? 0}', AppTheme.stepsColor),
+                    t('home.total_steps'), '${user?.totalSteps ?? 0}', AppTheme.stepsColor),
                 Container(
                     width: 1, height: 40, color: Colors.grey.shade300),
-                _buildStatItem('修炼天数', '${((user?.totalSteps ?? 0) / 10000).ceil()}', AppTheme.realmColor),
+                _buildStatItem('累计道日', '${(user?.totalSteps ?? 0) ~/ 8000}', AppTheme.realmColor),
               ],
             ),
           ],
@@ -382,17 +372,17 @@ class _PracticeTab extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child:
-                          Icon(Icons.directions_walk, color: AppTheme.stepsColor),
+                          const Icon(Icons.directions_walk, color: AppTheme.stepsColor),
                     ),
                     const SizedBox(width: 12),
-                    const Text('今日步数',
+                    Text(t('home.today_steps'),
                         style: TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w600)),
                   ],
                 ),
                 TextButton(
                   onPressed: () => context.push('/health'),
-                  child: const Text('同步'),
+                  child: Text(t('home.sync')),
                 ),
               ],
             ),
@@ -425,7 +415,7 @@ class _PracticeTab extends StatelessWidget {
                 value: (user?.dailySteps ?? 0) / GetIt.I<GameConfigService>().stepGoal,
                 backgroundColor: Colors.grey.shade200,
                 valueColor:
-                    AlwaysStoppedAnimation<Color>(AppTheme.stepsColor),
+                    const AlwaysStoppedAnimation<Color>(AppTheme.stepsColor),
                 minHeight: 8,
               ),
             ),
@@ -442,22 +432,22 @@ class _PracticeTab extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('快捷功能',
+            Text('快捷功能',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildActionButton(Icons.history, '真气流水',
+                _buildActionButton(Icons.history, t('home.qi_history'),
                     AppTheme.trueQiColor, () {
                   context.push('/trueqi-log');
                 }),
-                _buildActionButton(Icons.health_and_safety, '健康同步',
+                _buildActionButton(Icons.health_and_safety, t('home.health_sync'),
                     AppTheme.stepsColor, () {
                   context.push('/health');
                 }),
                 _buildActionButton(
-                    Icons.leaderboard, '仙榜排名', AppTheme.realmColor, () {
+                    Icons.leaderboard, t('home.ranking'), AppTheme.realmColor, () {
                   context.push('/rank');
                 }),
               ],
@@ -470,7 +460,7 @@ class _PracticeTab extends StatelessWidget {
                   context.push('/sect');
                 }),
                 _buildActionButton(
-                    Icons.fitness_center, '功法', AppTheme.realmColor, () {
+                    Icons.fitness_center, t('skill.title'), AppTheme.realmColor, () {
                   context.push('/skill');
                 }),
                 _buildActionButton(
@@ -484,14 +474,14 @@ class _PracticeTab extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _buildActionButton(
-                    Icons.emoji_events, '成就', AppTheme.trueQiColor, () {
+                    Icons.emoji_events, t('achievement.title'), AppTheme.trueQiColor, () {
                   context.push('/achievement');
                 }),
                 _buildActionButton(Icons.chat, '消息', AppTheme.sectColor, () {
                   context.push('/chat');
                 }),
                 _buildActionButton(
-                    Icons.notifications, '通知', AppTheme.realmColor, () {
+                    Icons.notifications, t('notification.title'), AppTheme.realmColor, () {
                   context.push('/notification');
                 }),
               ],
@@ -500,14 +490,14 @@ class _PracticeTab extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildActionButton(Icons.assignment, '任务', Colors.teal, () {
+                _buildActionButton(Icons.assignment, t('task.title'), Colors.teal, () {
                   context.push('/task');
                 }),
                 _buildActionButton(
-                    Icons.flash_on, '天劫', Colors.deepPurple, () {
+                    Icons.flash_on, t('heaven_trial.title'), Colors.deepPurple, () {
                   context.push('/heaven-trial');
                 }),
-                _buildActionButton(Icons.people, '好友', Colors.pink, () {
+                _buildActionButton(Icons.people, t('friend.title'), Colors.pink, () {
                   context.push('/friend');
                 }),
               ],
@@ -520,7 +510,7 @@ class _PracticeTab extends StatelessWidget {
                   context.push('/items');
                 }),
                 _buildActionButton(
-                    Icons.card_giftcard, '签到', Colors.amber, () {
+                    Icons.card_giftcard, t('home.check_in'), Colors.amber, () {
                   _showCheckinDialog(context);
                 }),
                 const SizedBox(width: 56), // 占位保持对齐
@@ -534,49 +524,38 @@ class _PracticeTab extends StatelessWidget {
 
   Widget _buildActionButton(
       IconData icon, String label, Color color, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha:0.1),
-              borderRadius: BorderRadius.circular(16),
+    return Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Column(
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha:0.1),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(icon, color: color),
             ),
-            child: Icon(icon, color: color),
-          ),
-          const SizedBox(height: 8),
-          Text(label, style: const TextStyle(fontSize: 12)),
-        ],
+            const SizedBox(height: 8),
+            Text(label, style: const TextStyle(fontSize: 12)),
+          ],
+        ),
       ),
     );
   }
 
-  void _showCheckinDialog(BuildContext context) async {
-    final itemApi = GetIt.I<ItemApiService>();
-
-    // 先查询签到状态
-    Map<String, dynamic>? status;
-    try {
-      status = await itemApi.getCheckinStatus();
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('查询签到状态失败')),
-        );
-      }
-    }
-
-    final alreadyCheckedIn = status?['checked_in_today'] as bool? ?? false;
-
-    if (!context.mounted) return;
+  void _showCheckinDialog(BuildContext context) {
+    final state = context.read<HomeBloc>().state;
+    final alreadyCheckedIn = state is HomeLoaded && state.checkedIn;
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('每日签到'),
+        title: Text(tf('home.daily_check_in', {'checkIn': t('home.check_in')})),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -587,45 +566,29 @@ class _PracticeTab extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             Text(
-              alreadyCheckedIn ? '今日已签到' : '签到可获得铜钱奖励',
+              alreadyCheckedIn
+                  ? t('home.checked_in')
+                  : tf('home.check_in_reward', {'checkIn': t('home.check_in'), 'copper': t('common.copper')}),
               style: const TextStyle(fontSize: 16),
             ),
-            if (status != null) ...[
-              const SizedBox(height: 8),
-              Text('连续签到: ${status['current_streak'] ?? 0} 天',
-                  style: TextStyle(color: Colors.grey.shade600)),
-            ],
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('关闭'),
+            child: Text(t('common.close')),
           ),
           if (!alreadyCheckedIn)
             ElevatedButton(
-              onPressed: () async {
+              onPressed: () {
                 Navigator.pop(ctx);
-                try {
-                  final result = await itemApi.checkin();
-                  if (context.mounted) {
-                    final reward = result['bonus'] ?? 0;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('签到成功！获得 $reward 铜钱'),
-                        backgroundColor: Colors.green,
-                      ),
-                    );
-                  }
-                } catch (e) {
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('签到失败，请重试'), backgroundColor: Colors.red),
-                    );
-                  }
-                }
+                context.read<HomeBloc>().add(const DoCheckIn());
+                // Plan 4 T2.5 / T3.6：触发签到连击特效
+                // 当前 API 未返回 streak 字段，默认 1；后续 API 接入后可
+                // 从 bloc state 取真实值。
+                showCheckinStreak(context, days: 1);
               },
-              child: const Text('签到'),
+              child: Text(t('home.check_in')),
             ),
         ],
       ),
@@ -642,20 +605,10 @@ class _RealmTab extends StatelessWidget {
     return BlocBuilder<HomeBloc, HomeState>(
       builder: (context, homeState) {
         if (homeState is HomeError) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, size: 64, color: Colors.grey),
-                const SizedBox(height: 16),
-                Text(homeState.message, style: const TextStyle(color: Colors.grey)),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: () => context.read<HomeBloc>().add(LoadHomeData()),
-                  child: const Text('重试'),
-                ),
-              ],
-            ),
+          return ErrorView(
+            message: t('common.load_failed'),
+            detail: homeState.message,
+            onRetry: () => context.read<HomeBloc>().add(const LoadHomeData()),
           );
         }
 
@@ -666,8 +619,8 @@ class _RealmTab extends StatelessWidget {
 
         return CustomScrollView(
           slivers: [
-            SliverAppBar(
-              title: const Text('境界'),
+             SliverAppBar(
+              title: Text(t('realm.title')),
               floating: true,
             ),
             SliverPadding(
@@ -683,7 +636,7 @@ class _RealmTab extends StatelessWidget {
                     child: OutlinedButton.icon(
                       onPressed: () => context.push('/realm'),
                       icon: const Icon(Icons.arrow_forward),
-                      label: const Text('查看完整境界与突破'),
+                      label: Text(tf('home.view_full_realm', {'realmTitle': t('realm.title')})),
                     ),
                   ),
                 ]),
@@ -730,17 +683,17 @@ class _RealmTab extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '境界倍率 ${(realm?.multiplier ?? 1.0).toStringAsFixed(1)}x',
+              tf('home.realm_multiplier', {'realmTitle': t('realm.title'), 'multiplier': (realm?.multiplier ?? 1.0).toStringAsFixed(1)}),
               style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
             ),
             const SizedBox(height: 24),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
-                _buildInfoItem('下一境界', nextRealmName),
+                _buildInfoItem(t('home.next_realm'), nextRealmName),
                 Container(
                     width: 1, height: 30, color: Colors.grey.shade300),
-                _buildInfoItem('需要真气', requiredQi),
+                _buildInfoItem(tf('home.required_qi_label', {'qi': t('common.qi')}), requiredQi),
               ],
             ),
           ],
@@ -776,13 +729,13 @@ class _RealmTab extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text('突破任务',
+                Text(tf('home.breakthrough_task_label', {'taskTitle': t('task.title')}),
                     style:
                         TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 if (progress != null)
                   Text(
                     '总进度 ${(progress.overall * 100).toInt()}%',
-                    style: TextStyle(
+                    style: const TextStyle(
                         fontSize: 12,
                         color: AppTheme.realmColor,
                         fontWeight: FontWeight.w500),
@@ -792,30 +745,30 @@ class _RealmTab extends StatelessWidget {
             const SizedBox(height: 16),
             if (progress != null) ...[
               _buildProgressTaskItem(
-                '步数',
+                t('health.steps'),
                 '${progress.steps.current}/${progress.steps.required}',
                 progress.steps.percent,
               ),
               _buildProgressTaskItem(
-                '跑步',
+                t('health.running'),
                 '${progress.running.current}/${progress.running.required}',
                 progress.running.percent,
               ),
               _buildProgressTaskItem(
-                '骑行',
+                t('health.cycling'),
                 '${progress.cycling.current}/${progress.cycling.required}',
                 progress.cycling.percent,
               ),
               _buildProgressTaskItem(
-                '运动',
+                t('health.exercise'),
                 '${progress.exercise.current}/${progress.exercise.required}',
                 progress.exercise.percent,
               ),
             ] else ...[
-              _buildTaskItem('步数', '加载中...', false),
-              _buildTaskItem('跑步', '加载中...', false),
-              _buildTaskItem('骑行', '加载中...', false),
-              _buildTaskItem('运动', '加载中...', false),
+              _buildTaskItem(t('health.steps'), t('common.loading'), false),
+              _buildTaskItem(t('health.running'), t('common.loading'), false),
+              _buildTaskItem(t('health.cycling'), t('common.loading'), false),
+              _buildTaskItem(t('health.exercise'), t('common.loading'), false),
             ],
           ],
         ),
@@ -950,20 +903,10 @@ class _ProfileTabState extends State<_ProfileTab> {
     return BlocBuilder<HomeBloc, HomeState>(
       builder: (context, homeState) {
         if (homeState is HomeError) {
-          return Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.error_outline, size: 64, color: Colors.grey),
-                const SizedBox(height: 16),
-                Text(homeState.message, style: const TextStyle(color: Colors.grey)),
-                const SizedBox(height: 16),
-                ElevatedButton(
-                  onPressed: () => context.read<HomeBloc>().add(LoadHomeData()),
-                  child: const Text('重试'),
-                ),
-              ],
-            ),
+          return ErrorView(
+            message: t('common.load_failed'),
+            detail: homeState.message,
+            onRetry: () => context.read<HomeBloc>().add(const LoadHomeData()),
           );
         }
 
@@ -971,8 +914,8 @@ class _ProfileTabState extends State<_ProfileTab> {
 
         return CustomScrollView(
           slivers: [
-            SliverAppBar(
-              title: const Text('我的'),
+             SliverAppBar(
+              title: Text(t('home.tab_profile')),
               floating: true,
             ),
             SliverPadding(
@@ -1004,18 +947,18 @@ class _ProfileTabState extends State<_ProfileTab> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('货币余额',
+            Text('货币余额',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
               children: [
                 _buildCurrencyItem(
-                  Icons.circle, '$copper', '铜钱', const Color(0xFFCD7F32)),
+                  Icons.circle, '$copper', t('common.copper'), const Color(0xFFCD7F32)),
                 _buildCurrencyItem(
-                  Icons.circle, '$silver', '银两', Colors.grey),
+                  Icons.circle, '$silver', t('common.silver'), Colors.grey),
                 _buildCurrencyItem(
-                  Icons.circle, '$gold', '金锭', const Color(0xFFFFB300)),
+                  Icons.circle, '$gold', t('common.gold'), const Color(0xFFFFB300)),
               ],
             ),
           ],
@@ -1061,7 +1004,7 @@ class _ProfileTabState extends State<_ProfileTab> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    user?.nickname ?? '修仙者',
+                    user?.nickname ?? t('common.cultivator'),
                     style: const TextStyle(
                         fontSize: 18, fontWeight: FontWeight.w600),
                   ),
@@ -1092,23 +1035,23 @@ class _ProfileTabState extends State<_ProfileTab> {
             context.push('/chat');
           }),
           const Divider(height: 1),
-          _buildSettingItem(Icons.notifications, '通知', () {
+          _buildSettingItem(Icons.notifications, t('notification.title'), () {
             context.push('/notification');
           }),
           const Divider(height: 1),
-          _buildSettingItem(Icons.emoji_events, '成就', () {
+          _buildSettingItem(Icons.emoji_events, t('achievement.title'), () {
             context.push('/achievement');
           }),
           const Divider(height: 1),
-          _buildSettingItem(Icons.settings, '设置', () {
+          _buildSettingItem(Icons.settings, t('settings.title'), () {
             context.push('/settings');
           }),
           const Divider(height: 1),
-          _buildSettingItem(Icons.help_outline, '帮助与反馈', () {
+          _buildSettingItem(Icons.help_outline, tf('home.help_feedback', {'feedback': t('home.feedback')}), () {
             _showFeedbackDialog(context);
           }),
           const Divider(height: 1),
-          _buildSettingItem(Icons.info_outline, '关于', () {
+          _buildSettingItem(Icons.info_outline, t('settings.about'), () {
             showAboutDialog(
               context: context,
               applicationName: '修仙养生录',
@@ -1118,17 +1061,17 @@ class _ProfileTabState extends State<_ProfileTab> {
                 size: 48,
                 color: Theme.of(context).primaryColor,
               ),
-              children: const [
-                Text('步数化真气，修行成仙道'),
+              children: [
+                Text('${t('health.steps')}化${t('common.qi')}，修行成仙道'),
                 SizedBox(height: 12),
-                Text('一款将运动健康与修仙养成结合的创新应用，通过记录日常运动数据，转化为修仙世界中的真气，助您在修仙之路上不断突破。'),
+                Text('一款将${t('health.exercise')}健康与修仙养成结合的创新应用，通过记录日常${t('health.exercise')}数据，转化为修仙世界中的${t('common.qi')}，助您在修仙之路上不断突破。'),
               ],
             );
           }),
           const Divider(height: 1),
           _buildSettingItem(
             Icons.logout,
-            '退出登录',
+            t('home.logout_title'),
             () => _showLogoutDialog(context),
             isDestructive: true,
           ),
@@ -1160,17 +1103,17 @@ class _ProfileTabState extends State<_ProfileTab> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('帮助与反馈'),
+        title: Text(tf('home.help_feedback', {'feedback': t('home.feedback')})),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('如有问题或建议，请在下方留言：'),
+            Text(t('home.feedback_content')),
             const SizedBox(height: 16),
             TextField(
               controller: controller,
               maxLines: 4,
-              decoration: const InputDecoration(
-                hintText: '请输入您的反馈内容...',
+              decoration:  InputDecoration(
+                hintText: tf('home.feedback_hint', {'feedback': t('home.feedback')}),
                 border: OutlineInputBorder(),
               ),
             ),
@@ -1179,37 +1122,37 @@ class _ProfileTabState extends State<_ProfileTab> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(t('common.cancel')),
           ),
           ElevatedButton(
             onPressed: () async {
               final content = controller.text.trim();
               if (content.isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('请输入反馈内容')),
+                AppSnackbar.warning(
+                  context,
+                  tf('home.feedback_empty_warning', {'feedback': t('home.feedback')}),
                 );
                 return;
               }
               Navigator.pop(ctx);
               try {
-                await GetIt.I<ApiClient>().post('/feedback', data: {
-                  'content': content,
-                  'type': 'suggestion',
-                });
+                context.read<HomeBloc>().add(SubmitFeedback(content: content));
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('反馈已提交，感谢您的建议！'), backgroundColor: Colors.green),
+                  AppSnackbar.success(
+                    context,
+                    tf('home.feedback_success', {'feedback': t('home.feedback'), 'submit': t('common.submit')}),
                   );
                 }
               } catch (e) {
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('提交反馈失败，请重试'), backgroundColor: Colors.red),
+                  AppSnackbar.error(
+                    context,
+                    tf('home.feedback_error', {'submit': t('common.submit'), 'retry': t('common.retry')}),
                   );
                 }
               }
             },
-            child: const Text('提交'),
+            child: Text(t('common.submit')),
           ),
         ],
       ),
@@ -1217,26 +1160,16 @@ class _ProfileTabState extends State<_ProfileTab> {
   }
 
   void _showLogoutDialog(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('退出登录'),
-        content: const Text('确定要退出登录吗？'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              context.read<AuthBloc>().add(const Logout());
-            },
-            child:
-                const Text('确定', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
+    final authBloc = context.read<AuthBloc>();
+    AppDialog.confirm(
+      context,
+      title: t('home.logout_title'),
+      message: t('home.logout_confirm_text'),
+      confirmLabel: t('common.confirm'),
+      cancelLabel: t('common.cancel'),
+      isDestructive: true,
+    ).then((ok) {
+      if (ok == true) authBloc.add(const Logout());
+    });
   }
 }

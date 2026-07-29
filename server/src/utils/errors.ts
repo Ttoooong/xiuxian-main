@@ -40,3 +40,9 @@ export class ConflictError extends AppError {
     super(message, 409);
   }
 }
+
+export class TooManyRequestsError extends AppError {
+  constructor(message: string = '请求过于频繁，请稍后再试') {
+    super(message, 429);
+  }
+}

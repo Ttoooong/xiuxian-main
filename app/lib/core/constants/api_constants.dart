@@ -51,4 +51,9 @@ class ApiConstants {
   static const String rankSteps = '/leaderboard/ranks/steps';
   static const String rankRealm = '/leaderboard/ranks/realm';
   static const String myRank = '/leaderboard/ranks/my-rank';
+
+  /// 推送（T5）
+  static const String pushRegister = '/push/register';
+  static const String pushUnregister = '/push/unregister';
+  static const String pushDevices = '/push/devices';
 }

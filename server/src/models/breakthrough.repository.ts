@@ -124,11 +124,11 @@ export const REALM_CONFIG: Record<number, { qiRequired: number; task: Partial<Br
 
 export class BreakthroughRepository {
   // 创建突破任务
-  create(userId: string, targetRealm: number): BreakthroughTask {
+  async create(userId: string, targetRealm: number): Promise<BreakthroughTask> {
     const id = uuidv4();
     const now = new Date().toISOString();
     const config = REALM_CONFIG[targetRealm];
-    
+
     if (!config) {
       throw new Error(`Invalid target realm: ${targetRealm}`);
     }
@@ -137,28 +137,27 @@ export class BreakthroughRepository {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
 
-    const stmt = db.prepare(`
-      INSERT INTO breakthrough_tasks 
-      (id, user_id, target_realm, status, required_steps, required_running, required_cycling, 
-       required_exercise, current_steps, current_running, current_cycling, current_exercise,
-       started_at, expires_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?)
-    `);
-    
-    stmt.run(
-      id, userId, targetRealm, BreakthroughStatus.IN_PROGRESS,
-      config.task.required_steps || 0,
-      config.task.required_running || 0,
-      config.task.required_cycling || 0,
-      config.task.required_exercise || 0,
-      now, expiresAt.toISOString(), now, now
+    await db.run(
+      `INSERT INTO breakthrough_tasks
+       (id, user_id, target_realm, status, required_steps, required_running, required_cycling,
+        required_exercise, current_steps, current_running, current_cycling, current_exercise,
+        started_at, expires_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?)`,
+      [
+        id, userId, targetRealm, BreakthroughStatus.IN_PROGRESS,
+        config.task.required_steps || 0,
+        config.task.required_running || 0,
+        config.task.required_cycling || 0,
+        config.task.required_exercise || 0,
+        now, expiresAt.toISOString(), now, now
+      ]
     );
 
-    return this.findById(id)!;
+    return (await this.findById(id))!;
   }
 
   // 创建突破任务（破境丹减免版）
-  createWithEase(userId: string, targetRealm: number, easeRate: number): BreakthroughTask {
+  async createWithEase(userId: string, targetRealm: number, easeRate: number): Promise<BreakthroughTask> {
     const id = uuidv4();
     const now = new Date().toISOString();
     const config = REALM_CONFIG[targetRealm];
@@ -174,70 +173,67 @@ export class BreakthroughRepository {
     // 按 easeRate 降低任务需求
     const easeMultiplier = 1 - Math.min(easeRate, 0.5);
 
-    const stmt = db.prepare(`
-      INSERT INTO breakthrough_tasks
-      (id, user_id, target_realm, status, required_steps, required_running, required_cycling,
-       required_exercise, current_steps, current_running, current_cycling, current_exercise,
-       started_at, expires_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?)
-    `);
-
-    stmt.run(
-      id, userId, targetRealm, BreakthroughStatus.IN_PROGRESS,
-      Math.floor((config.task.required_steps || 0) * easeMultiplier),
-      Math.floor((config.task.required_running || 0) * easeMultiplier),
-      Math.floor((config.task.required_cycling || 0) * easeMultiplier),
-      Math.floor((config.task.required_exercise || 0) * easeMultiplier),
-      now, expiresAt.toISOString(), now, now
+    await db.run(
+      `INSERT INTO breakthrough_tasks
+       (id, user_id, target_realm, status, required_steps, required_running, required_cycling,
+        required_exercise, current_steps, current_running, current_cycling, current_exercise,
+        started_at, expires_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?)`,
+      [
+        id, userId, targetRealm, BreakthroughStatus.IN_PROGRESS,
+        Math.floor((config.task.required_steps || 0) * easeMultiplier),
+        Math.floor((config.task.required_running || 0) * easeMultiplier),
+        Math.floor((config.task.required_cycling || 0) * easeMultiplier),
+        Math.floor((config.task.required_exercise || 0) * easeMultiplier),
+        now, expiresAt.toISOString(), now, now
+      ]
     );
 
-    return this.findById(id)!;
+    return (await this.findById(id))!;
   }
 
   // 根据 ID 查找任务
-  findById(id: string, tx?: TransactionWrapper): BreakthroughTask | null {
+  async findById(id: string, tx?: TransactionWrapper): Promise<BreakthroughTask | null> {
     if (tx) {
-      return tx.get('SELECT * FROM breakthrough_tasks WHERE id = ?', [id]) as BreakthroughTask | null;
+      return (await tx.get('SELECT * FROM breakthrough_tasks WHERE id = ?', [id])) as BreakthroughTask | null;
     }
-    const stmt = db.prepare('SELECT * FROM breakthrough_tasks WHERE id = ?');
-    return stmt.get(id) as BreakthroughTask | null;
+    return (await db.get('SELECT * FROM breakthrough_tasks WHERE id = ?', [id])) as BreakthroughTask | null;
   }
 
   // 查找用户当前的突破任务
-  findActiveByUser(userId: string, tx?: TransactionWrapper): BreakthroughTask | null {
-    if (tx) {
-      return tx.get(`
-        SELECT * FROM breakthrough_tasks
-        WHERE user_id = ? AND status = ?
-        ORDER BY created_at DESC
-        LIMIT 1
-      `, [userId, BreakthroughStatus.IN_PROGRESS]) as BreakthroughTask | null;
-    }
-    const stmt = db.prepare(`
+  async findActiveByUser(userId: string, tx?: TransactionWrapper): Promise<BreakthroughTask | null> {
+    const sql = `
       SELECT * FROM breakthrough_tasks
       WHERE user_id = ? AND status = ?
       ORDER BY created_at DESC
       LIMIT 1
-    `);
-    return stmt.get(userId, BreakthroughStatus.IN_PROGRESS) as BreakthroughTask | null;
+    `;
+    if (tx) {
+      return (await tx.get(sql, [userId, BreakthroughStatus.IN_PROGRESS])) as BreakthroughTask | null;
+    }
+    return (await db.get(sql, [userId, BreakthroughStatus.IN_PROGRESS])) as BreakthroughTask | null;
   }
 
   // 查找用户所有突破任务
-  findByUser(userId: string, tx?: TransactionWrapper): BreakthroughTask[] {
+  async findByUser(userId: string, tx?: TransactionWrapper): Promise<BreakthroughTask[]> {
+    const sql = 'SELECT * FROM breakthrough_tasks WHERE user_id = ? ORDER BY created_at DESC';
     if (tx) {
-      return tx.all('SELECT * FROM breakthrough_tasks WHERE user_id = ? ORDER BY created_at DESC', [userId]) as BreakthroughTask[];
+      return (await tx.all(sql, [userId])) as BreakthroughTask[];
     }
-    const stmt = db.prepare('SELECT * FROM breakthrough_tasks WHERE user_id = ? ORDER BY created_at DESC');
-    return stmt.all(userId) as BreakthroughTask[];
+    return (await db.all(sql, [userId])) as BreakthroughTask[];
   }
 
   // 更新突破任务进度
-  updateProgress(id: string, progress: {
-    current_steps?: number;
-    current_running?: number;
-    current_cycling?: number;
-    current_exercise?: number;
-  }, tx?: TransactionWrapper): BreakthroughTask | null {
+  async updateProgress(
+    id: string,
+    progress: {
+      current_steps?: number;
+      current_running?: number;
+      current_cycling?: number;
+      current_exercise?: number;
+    },
+    tx?: TransactionWrapper
+  ): Promise<BreakthroughTask | null> {
     const fields: string[] = ['updated_at = ?'];
     const values: any[] = [new Date().toISOString()];
 
@@ -260,38 +256,38 @@ export class BreakthroughRepository {
 
     values.push(id);
 
+    const sql = `UPDATE breakthrough_tasks SET ${fields.join(', ')} WHERE id = ?`;
     if (tx) {
-      tx.run(`UPDATE breakthrough_tasks SET ${fields.join(', ')} WHERE id = ?`, values);
+      await tx.run(sql, values);
     } else {
-      const stmt = db.prepare(`UPDATE breakthrough_tasks SET ${fields.join(', ')} WHERE id = ?`);
-      stmt.run(...values);
+      await db.run(sql, values);
     }
 
-    return this.findById(id, tx);
+    return await this.findById(id, tx);
   }
 
   // 完成突破任务（原子状态转换，防止重复完成）
-  complete(id: string): { task: BreakthroughTask | null; success: boolean } {
+  async complete(id: string): Promise<{ task: BreakthroughTask | null; success: boolean }> {
     const now = new Date().toISOString();
-    const stmt = db.prepare(`
-      UPDATE breakthrough_tasks
-      SET status = ?, completed_at = ?, updated_at = ?
-      WHERE id = ? AND status = ?
-    `);
-    const result = stmt.run(BreakthroughStatus.COMPLETED, now, now, id, BreakthroughStatus.IN_PROGRESS);
-    return { task: this.findById(id), success: result.changes > 0 };
+    const result = await db.run(
+      `UPDATE breakthrough_tasks
+       SET status = ?, completed_at = ?, updated_at = ?
+       WHERE id = ? AND status = ?`,
+      [BreakthroughStatus.COMPLETED, now, now, id, BreakthroughStatus.IN_PROGRESS]
+    );
+    return { task: await this.findById(id), success: result.changes > 0 };
   }
 
   // 任务失败（过期，原子状态转换）
-  fail(id: string): { task: BreakthroughTask | null; success: boolean } {
+  async fail(id: string): Promise<{ task: BreakthroughTask | null; success: boolean }> {
     const now = new Date().toISOString();
-    const stmt = db.prepare(`
-      UPDATE breakthrough_tasks
-      SET status = ?, updated_at = ?
-      WHERE id = ? AND status = ?
-    `);
-    const result = stmt.run(BreakthroughStatus.FAILED, now, id, BreakthroughStatus.IN_PROGRESS);
-    return { task: this.findById(id), success: result.changes > 0 };
+    const result = await db.run(
+      `UPDATE breakthrough_tasks
+       SET status = ?, updated_at = ?
+       WHERE id = ? AND status = ?`,
+      [BreakthroughStatus.FAILED, now, id, BreakthroughStatus.IN_PROGRESS]
+    );
+    return { task: await this.findById(id), success: result.changes > 0 };
   }
 
   // 检查任务是否完成
@@ -346,14 +342,14 @@ export class BreakthroughRepository {
   }
 
   // 清理过期任务
-  expireOverdueTasks(): number {
+  async expireOverdueTasks(): Promise<number> {
     const now = new Date().toISOString();
-    const stmt = db.prepare(`
-      UPDATE breakthrough_tasks 
-      SET status = ?, updated_at = ?
-      WHERE status = ? AND expires_at < ?
-    `);
-    const result = stmt.run(BreakthroughStatus.FAILED, now, BreakthroughStatus.IN_PROGRESS, now);
+    const result = await db.run(
+      `UPDATE breakthrough_tasks
+       SET status = ?, updated_at = ?
+       WHERE status = ? AND expires_at < ?`,
+      [BreakthroughStatus.FAILED, now, BreakthroughStatus.IN_PROGRESS, now]
+    );
     return result.changes;
   }
 }

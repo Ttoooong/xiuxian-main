@@ -26,84 +26,86 @@ export interface CreateOrderData {
 
 export class OrderRepository {
   // 创建订单
-  create(userId: string, data: CreateOrderData): Order {
+  async create(userId: string, data: CreateOrderData): Promise<Order> {
     const id = uuidv4();
     const now = new Date().toISOString();
     const quantity = data.quantity || 1;
 
-    const stmt = db.prepare(`
-      INSERT INTO orders (id, user_id, order_type, product_id, amount, quantity, currency, status, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
-    `);
-    stmt.run(id, userId, data.order_type, data.product_id, data.amount, quantity, data.currency || 'CNY', now);
+    await db.run(
+      `INSERT INTO orders (id, user_id, order_type, product_id, amount, quantity, currency, status, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)`,
+      [id, userId, data.order_type, data.product_id, data.amount, quantity, data.currency || 'CNY', now]
+    );
 
-    return this.findById(id)!;
+    return (await this.findById(id))!;
   }
 
   // 根据ID查找订单
-  findById(id: string): Order | null {
-    const stmt = db.prepare('SELECT * FROM orders WHERE id = ?');
-    return stmt.get(id) as Order | null;
+  async findById(id: string): Promise<Order | null> {
+    return (await db.get('SELECT * FROM orders WHERE id = ?', [id])) as Order | null;
   }
 
   // 根据用户ID查找订单
-  findByUserId(userId: string, limit: number = 20, offset: number = 0): Order[] {
-    const stmt = db.prepare(`
-      SELECT * FROM orders 
-      WHERE user_id = ? 
-      ORDER BY created_at DESC 
-      LIMIT ? OFFSET ?
-    `);
-    return stmt.all(userId, limit, offset) as Order[];
+  async findByUserId(userId: string, limit: number = 20, offset: number = 0): Promise<Order[]> {
+    return (await db.all(
+      `SELECT * FROM orders
+       WHERE user_id = ?
+       ORDER BY created_at DESC
+       LIMIT ? OFFSET ?`,
+      [userId, limit, offset]
+    )) as Order[];
   }
 
   // 更新订单状态
-  updateStatus(id: string, status: string): boolean {
-    const stmt = db.prepare('UPDATE orders SET status = ? WHERE id = ?');
-    const result = stmt.run(status, id);
+  async updateStatus(id: string, status: string): Promise<boolean> {
+    const result = await db.run('UPDATE orders SET status = ? WHERE id = ?', [status, id]);
     return result.changes > 0;
   }
 
   // 支付成功
-  markAsPaid(id: string, paymentMethod: string, transactionId: string): boolean {
+  async markAsPaid(id: string, paymentMethod: string, transactionId: string): Promise<boolean> {
     const now = new Date().toISOString();
-    const stmt = db.prepare(`
-      UPDATE orders 
-      SET status = 'paid', payment_method = ?, transaction_id = ?, paid_at = ? 
-      WHERE id = ?
-    `);
-    const result = stmt.run(paymentMethod, transactionId, now, id);
+    const result = await db.run(
+      `UPDATE orders
+       SET status = 'paid', payment_method = ?, transaction_id = ?, paid_at = ?
+       WHERE id = ?`,
+      [paymentMethod, transactionId, now, id]
+    );
     return result.changes > 0;
   }
 
   // 取消订单
-  cancel(id: string): boolean {
-    const stmt = db.prepare("UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'pending'");
-    const result = stmt.run(id);
+  async cancel(id: string): Promise<boolean> {
+    const result = await db.run(
+      "UPDATE orders SET status = 'cancelled' WHERE id = ? AND status = 'pending'",
+      [id]
+    );
     return result.changes > 0;
   }
 
   // 退款
-  refund(id: string): boolean {
-    const stmt = db.prepare("UPDATE orders SET status = 'refunded' WHERE id = ? AND status = 'paid'");
-    const result = stmt.run(id);
+  async refund(id: string): Promise<boolean> {
+    const result = await db.run(
+      "UPDATE orders SET status = 'refunded' WHERE id = ? AND status = 'paid'",
+      [id]
+    );
     return result.changes > 0;
   }
 
   // 获取用户待支付订单
-  getPendingOrders(userId: string): Order[] {
-    const stmt = db.prepare(`
-      SELECT * FROM orders 
-      WHERE user_id = ? AND status = 'pending' 
-      ORDER BY created_at DESC
-    `);
-    return stmt.all(userId) as Order[];
+  async getPendingOrders(userId: string): Promise<Order[]> {
+    return (await db.all(
+      `SELECT * FROM orders
+       WHERE user_id = ? AND status = 'pending'
+       ORDER BY created_at DESC`,
+      [userId]
+    )) as Order[];
   }
 
   // 统计用户订单
-  countByUserId(userId: string): number {
-    const stmt = db.prepare('SELECT COUNT(*) as count FROM orders WHERE user_id = ?');
-    return (stmt.get(userId) as { count: number }).count;
+  async countByUserId(userId: string): Promise<number> {
+    const row = (await db.get('SELECT COUNT(*) as count FROM orders WHERE user_id = ?', [userId])) as { count: string } | undefined;
+    return parseInt(row?.count ?? '0');
   }
 }
 

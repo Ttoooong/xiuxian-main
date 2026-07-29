@@ -9,7 +9,7 @@ export interface FeedbackListResult {
 
 export class FeedbackService {
   // 创建反馈
-  createFeedback(userId: string, data: CreateFeedbackData): UserFeedback {
+  async createFeedback(userId: string, data: CreateFeedbackData): Promise<UserFeedback> {
     // 验证反馈类型
     const validTypes = ['bug', 'suggestion', 'complaint', 'other'];
     if (!validTypes.includes(data.type)) {
@@ -40,20 +40,20 @@ export class FeedbackService {
       }
     }
 
-    return feedbackRepository.create(userId, data);
+    return await feedbackRepository.create(userId, data);
   }
 
   // 获取用户反馈列表
-  getUserFeedbacks(userId: string, limit: number = 20, offset: number = 0): FeedbackListResult {
-    const feedbacks = feedbackRepository.findByUserId(userId, limit, offset);
-    const total = this.countUserFeedbacks(userId);
+  async getUserFeedbacks(userId: string, limit: number = 20, offset: number = 0): Promise<FeedbackListResult> {
+    const feedbacks = await feedbackRepository.findByUserId(userId, limit, offset);
+    const total = await this.countUserFeedbacks(userId);
 
     return { feedbacks, total };
   }
 
   // 获取反馈详情
-  getFeedback(feedbackId: string, userId: string): UserFeedback {
-    const feedback = feedbackRepository.findById(feedbackId);
+  async getFeedback(feedbackId: string, userId: string): Promise<UserFeedback> {
+    const feedback = await feedbackRepository.findById(feedbackId);
     if (!feedback) {
       throw new NotFoundError('反馈不存在');
     }
@@ -67,8 +67,8 @@ export class FeedbackService {
   }
 
   // 删除反馈
-  deleteFeedback(feedbackId: string, userId: string): { success: boolean; message: string } {
-    const feedback = feedbackRepository.findById(feedbackId);
+  async deleteFeedback(feedbackId: string, userId: string): Promise<{ success: boolean; message: string }> {
+    const feedback = await feedbackRepository.findById(feedbackId);
     if (!feedback) {
       throw new NotFoundError('反馈不存在');
     }
@@ -82,7 +82,7 @@ export class FeedbackService {
       throw new ConflictError('已处理的反馈不能删除');
     }
 
-    feedbackRepository.delete(feedbackId, userId);
+    await feedbackRepository.delete(feedbackId, userId);
     return { success: true, message: '反馈已删除' };
   }
 
@@ -97,8 +97,8 @@ export class FeedbackService {
   }
 
   // 统计用户反馈数量
-  private countUserFeedbacks(userId: string): number {
-    return feedbackRepository.countByUserId(userId);
+  private async countUserFeedbacks(userId: string): Promise<number> {
+    return await feedbackRepository.countByUserId(userId);
   }
 }
 

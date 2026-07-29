@@ -1,9 +1,9 @@
 import { taskRepository, achievementRepository, TaskReward } from '../models/task.repository';
 import { userRepository } from '../models/user.repository';
 import { notificationRepository } from '../models/notification.repository';
-import db from '../models/database';
-import { withTransactionSync } from '../models/database';
-import { ConflictError, NotFoundError } from '../utils/errors';
+import { vipRepository } from '../models/vip.repository';
+import db, { withTransaction } from '../models/database';
+import { ConflictError } from '../utils/errors';
 
 export interface ClaimTaskResult {
   reward: TaskReward;
@@ -17,53 +17,54 @@ export interface ClaimAchievementResult {
 
 class TaskService {
   // 获取每日任务
-  getDailyTasks(userId: string) {
-    return taskRepository.getUserDailyTasks(userId);
+  async getDailyTasks(userId: string) {
+    return await taskRepository.getUserDailyTasks(userId);
   }
 
   // 获取每周任务
-  getWeeklyTasks(userId: string) {
-    return taskRepository.getUserWeeklyTasks(userId);
+  async getWeeklyTasks(userId: string) {
+    return await taskRepository.getUserWeeklyTasks(userId);
   }
 
   // 获取每月任务
-  getMonthlyTasks(userId: string) {
-    return taskRepository.getUserMonthlyTasks(userId);
+  async getMonthlyTasks(userId: string) {
+    return await taskRepository.getUserMonthlyTasks(userId);
   }
 
   // 领取任务奖励
-  claimTaskReward(userId: string, taskId: string): ClaimTaskResult {
-    return withTransactionSync(() => {
-      const reward = taskRepository.claimRewardInternal(userId, taskId);
+  async claimTaskReward(userId: string, taskId: string): Promise<ClaimTaskResult> {
+    return await withTransaction(async (tx) => {
+      const reward = await (taskRepository as any).claimRewardInternal(userId, taskId, tx);
       if (!reward) {
         throw new ConflictError('任务未完成或已领取');
       }
 
-      this.dispenseReward(userId, reward);
+      await this.dispenseReward(userId, reward, tx);
 
-      const currency = userRepository.getCurrency(userId);
+      const currency = await userRepository.getCurrency(userId);
       return { reward, currency };
     });
   }
 
   // 领取成就奖励
-  claimAchievementReward(userId: string, achievementId: string): ClaimAchievementResult {
-    return withTransactionSync(() => {
+  async claimAchievementReward(userId: string, achievementId: string): Promise<ClaimAchievementResult> {
+    return await withTransaction(async (tx) => {
       // 原子标记已领取（防止并发重复领取）
-      const claimResult = db.prepare(
-        "UPDATE user_achievements SET claimed_at = ? WHERE user_id = ? AND achievement_id = ? AND unlocked = 1 AND claimed_at IS NULL"
-      ).run(new Date().toISOString(), userId, achievementId);
+      const claimResult = await tx.run(
+        "UPDATE user_achievements SET claimed_at = ? WHERE user_id = ? AND achievement_id = ? AND unlocked = 1 AND claimed_at IS NULL",
+        [new Date().toISOString(), userId, achievementId]
+      );
 
       if (claimResult.changes === 0) {
         throw new ConflictError('奖励已领取或成就未解锁');
       }
 
-      const userAch = db.prepare(`
-        SELECT ua.*, a.name, a.reward_copper, a.reward_silver, a.reward_gold, a.reward_qi, a.reward_stones, a.reward_vip_days
-        FROM user_achievements ua
-        JOIN achievements a ON ua.achievement_id = a.id
-        WHERE ua.user_id = ? AND ua.achievement_id = ?
-      `).get(userId, achievementId) as any;
+      const userAch = (await tx.get(
+        `SELECT ua.*, a.name, a.reward_copper, a.reward_silver, a.reward_gold, a.reward_qi, a.reward_stones, a.reward_vip_days
+         FROM user_achievements ua
+         JOIN achievements a ON ua.achievement_id = a.id
+         WHERE ua.user_id = ? AND ua.achievement_id = ?`
+      , [userId, achievementId])) as any;
 
       const reward: TaskReward & { vip_days: number } = {
         copper: userAch.reward_copper || 0,
@@ -74,121 +75,129 @@ class TaskService {
         vip_days: userAch.reward_vip_days || 0,
       };
 
-      this.dispenseReward(userId, reward);
+      await this.dispenseReward(userId, reward, tx);
 
-      // 发放VIP天数
       if (reward.vip_days > 0) {
-        const vipRepo = require('../models/vip.repository').vipRepository;
-        vipRepo.grantVipDays(userId, reward.vip_days);
+        await vipRepository.grantVipDays(userId, reward.vip_days);
       }
 
       const rewardDesc = this.describeReward(reward);
-      notificationRepository.create(userId, 'achievement_unlocked', '成就奖励已领取', `「${userAch.name}」奖励：${rewardDesc}`);
+      await notificationRepository.create(userId, 'achievement_unlocked', '成就奖励已领取', `「${userAch.name}」奖励：${rewardDesc}`);
 
-      const currency = userRepository.getCurrency(userId);
+      const currency = await userRepository.getCurrency(userId);
       return { reward, currency };
     });
   }
 
   // 同步健康数据进度
-  syncProgress(userId: string, data: { steps?: number; sleep_hours?: number; exercise_duration?: number; realm_level?: number }) {
+  async syncProgress(
+    userId: string,
+    data: { steps?: number; sleep_hours?: number; exercise_duration?: number; realm_level?: number }
+  ) {
     const { steps, sleep_hours, exercise_duration, realm_level } = data;
 
     // === 每日步数 ===
     if (steps && steps > 0) {
-      // 每日步数：设置绝对值（取最大值，防止回退）
       taskRepository.setProgress(userId, 'daily_steps', steps);
 
-      // 每周/每月累计步数：从 daily_qi_records 计算
       const weekStart = this.getWeekStart();
       const monthStart = this.getMonthStart();
 
-      const weeklySteps = db.prepare(
-        "SELECT COALESCE(SUM(steps), 0) as total FROM daily_qi_records WHERE user_id = ? AND record_date >= ?"
-      ).get(userId, weekStart) as { total: number };
-      taskRepository.setProgress(userId, 'weekly_steps', weeklySteps.total);
+      const weeklySteps = (await db.get(
+        "SELECT COALESCE(SUM(steps), 0) as total FROM daily_qi_records WHERE user_id = ? AND record_date >= ?",
+        [userId, weekStart]
+      )) as { total: number } | undefined;
+      taskRepository.setProgress(userId, 'weekly_steps', Number(weeklySteps?.total ?? 0));
 
-      const monthlySteps = db.prepare(
-        "SELECT COALESCE(SUM(steps), 0) as total FROM daily_qi_records WHERE user_id = ? AND record_date >= ?"
-      ).get(userId, monthStart) as { total: number };
-      taskRepository.setProgress(userId, 'monthly_steps', monthlySteps.total);
+      const monthlySteps = (await db.get(
+        "SELECT COALESCE(SUM(steps), 0) as total FROM daily_qi_records WHERE user_id = ? AND record_date >= ?",
+        [userId, monthStart]
+      )) as { total: number } | undefined;
+      taskRepository.setProgress(userId, 'monthly_steps', Number(monthlySteps?.total ?? 0));
     }
 
     // === 每日睡眠 ===
     if (sleep_hours && sleep_hours > 0) {
       taskRepository.setProgress(userId, 'daily_sleep', Math.floor(sleep_hours));
 
-      // 每周/每月睡眠达标天数
       const weekStart = this.getWeekStart();
       const monthStart = this.getMonthStart();
 
-      const weeklySleepDays = db.prepare(
-        "SELECT COUNT(*) as days FROM daily_qi_records WHERE user_id = ? AND record_date >= ? AND sleep_hours >= 7"
-      ).get(userId, weekStart) as { days: number };
-      taskRepository.setProgress(userId, 'weekly_sleep_days', weeklySleepDays.days);
+      const weeklySleepDays = (await db.get(
+        "SELECT COUNT(*) as days FROM daily_qi_records WHERE user_id = ? AND record_date >= ? AND sleep_hours >= 7",
+        [userId, weekStart]
+      )) as { days: number } | undefined;
+      taskRepository.setProgress(userId, 'weekly_sleep_days', Number(weeklySleepDays?.days ?? 0));
 
-      const monthlySleepDays = db.prepare(
-        "SELECT COUNT(*) as days FROM daily_qi_records WHERE user_id = ? AND record_date >= ? AND sleep_hours >= 7"
-      ).get(userId, monthStart) as { days: number };
-      taskRepository.setProgress(userId, 'monthly_sleep_days', monthlySleepDays.days);
+      const monthlySleepDays = (await db.get(
+        "SELECT COUNT(*) as days FROM daily_qi_records WHERE user_id = ? AND record_date >= ? AND sleep_hours >= 7",
+        [userId, monthStart]
+      )) as { days: number } | undefined;
+      taskRepository.setProgress(userId, 'monthly_sleep_days', Number(monthlySleepDays?.days ?? 0));
     }
 
     // === 每日运动 ===
     if (exercise_duration && exercise_duration > 0) {
       taskRepository.setProgress(userId, 'daily_exercise', exercise_duration);
 
-      // 每周/每月运动天数
       const weekStart = this.getWeekStart();
       const monthStart = this.getMonthStart();
 
-      const weeklyExerciseDays = db.prepare(
-        "SELECT COUNT(*) as days FROM daily_qi_records WHERE user_id = ? AND record_date >= ? AND exercise_duration > 0"
-      ).get(userId, weekStart) as { days: number };
-      taskRepository.setProgress(userId, 'weekly_exercise_days', weeklyExerciseDays.days);
+      const weeklyExerciseDays = (await db.get(
+        "SELECT COUNT(*) as days FROM daily_qi_records WHERE user_id = ? AND record_date >= ? AND exercise_duration > 0",
+        [userId, weekStart]
+      )) as { days: number } | undefined;
+      taskRepository.setProgress(userId, 'weekly_exercise_days', Number(weeklyExerciseDays?.days ?? 0));
 
-      const monthlyExerciseDays = db.prepare(
-        "SELECT COUNT(*) as days FROM daily_qi_records WHERE user_id = ? AND record_date >= ? AND exercise_duration > 0"
-      ).get(userId, monthStart) as { days: number };
-      taskRepository.setProgress(userId, 'monthly_exercise_days', monthlyExerciseDays.days);
+      const monthlyExerciseDays = (await db.get(
+        "SELECT COUNT(*) as days FROM daily_qi_records WHERE user_id = ? AND record_date >= ? AND exercise_duration > 0",
+        [userId, monthStart]
+      )) as { days: number } | undefined;
+      taskRepository.setProgress(userId, 'monthly_exercise_days', Number(monthlyExerciseDays?.days ?? 0));
     }
 
     // === 成就进度 ===
     if (steps && steps > 0) {
-      const totalSteps = db.prepare('SELECT COALESCE(SUM(steps), 0) as total FROM daily_qi_records WHERE user_id = ?')
-        .get(userId) as { total: number };
-      achievementRepository.updateProgress(userId, 'total_steps', totalSteps.total);
+      const totalSteps = (await db.get(
+        'SELECT COALESCE(SUM(steps), 0) as total FROM daily_qi_records WHERE user_id = ?',
+        [userId]
+      )) as { total: number } | undefined;
+      await achievementRepository.updateProgress(userId, 'total_steps', Number(totalSteps?.total ?? 0));
     }
     // 从数据库读取实际境界等级，不信任客户端传入值
-    const cultivation = db.prepare('SELECT realm_level FROM user_cultivation WHERE user_id = ?').get(userId) as { realm_level: number } | undefined;
+    const cultivation = (await db.get(
+      'SELECT realm_level FROM user_cultivation WHERE user_id = ?',
+      [userId]
+    )) as { realm_level: number } | undefined;
     if (cultivation && cultivation.realm_level > 0) {
-      achievementRepository.updateProgress(userId, 'realm', cultivation.realm_level);
+      await achievementRepository.updateProgress(userId, 'realm', cultivation.realm_level);
     }
 
-    return userRepository.getCurrency(userId);
+    return await userRepository.getCurrency(userId);
   }
 
   // 动作触发：签到
-  onCheckin(userId: string): void {
-    taskRepository.addProgress(userId, 'daily_checkin', 1);
-    taskRepository.addProgress(userId, 'weekly_checkin', 1);
-    taskRepository.addProgress(userId, 'monthly_checkin', 1);
+  async onCheckin(userId: string): Promise<void> {
+    await taskRepository.addProgress(userId, 'daily_checkin', 1);
+    await taskRepository.addProgress(userId, 'weekly_checkin', 1);
+    await taskRepository.addProgress(userId, 'monthly_checkin', 1);
   }
 
   // 动作触发：购买物品
-  onBuy(userId: string): void {
-    taskRepository.addProgress(userId, 'daily_buy', 1);
+  async onBuy(userId: string): Promise<void> {
+    await taskRepository.addProgress(userId, 'daily_buy', 1);
   }
 
   // 动作触发：天劫成功
-  onTrialSuccess(userId: string): void {
-    taskRepository.addProgress(userId, 'daily_trial', 1);
-    taskRepository.addProgress(userId, 'weekly_trials', 1);
-    taskRepository.addProgress(userId, 'monthly_trials', 1);
+  async onTrialSuccess(userId: string): Promise<void> {
+    await taskRepository.addProgress(userId, 'daily_trial', 1);
+    await taskRepository.addProgress(userId, 'weekly_trials', 1);
+    await taskRepository.addProgress(userId, 'monthly_trials', 1);
   }
 
   // 动作触发：境界突破
-  onBreakthrough(userId: string): void {
-    taskRepository.addProgress(userId, 'monthly_breakthrough', 1);
+  async onBreakthrough(userId: string): Promise<void> {
+    await taskRepository.addProgress(userId, 'monthly_breakthrough', 1);
   }
 
   // 辅助方法：获取本周一日期（使用 UTC 避免时区问题）
@@ -207,12 +216,12 @@ class TaskService {
   }
 
   // 发放奖励
-  private dispenseReward(userId: string, reward: TaskReward): void {
-    if (reward.copper > 0) userRepository.addCopper(userId, reward.copper);
-    if (reward.silver > 0) userRepository.addSilver(userId, reward.silver);
-    if (reward.gold > 0) userRepository.addGold(userId, reward.gold);
-    if (reward.qi > 0) userRepository.addQi(userId, reward.qi);
-    if (reward.stones > 0) userRepository.addStones(userId, reward.stones);
+  private async dispenseReward(userId: string, reward: TaskReward, tx?: any): Promise<void> {
+    if (reward.copper > 0) await userRepository.addCopper(userId, reward.copper, tx);
+    if (reward.silver > 0) await userRepository.addSilver(userId, reward.silver, tx);
+    if (reward.gold > 0) await userRepository.addGold(userId, reward.gold, tx);
+    if (reward.qi > 0) await userRepository.addQi(userId, reward.qi, tx);
+    if (reward.stones > 0) await userRepository.addStones(userId, reward.stones, tx);
   }
 
   // 描述奖励

@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/visual/visual.dart';
 import '../../data/services/skill_api_service.dart';
+import '../../../../l10n/translations.dart';
+
 
 /// 技能页面
 class SkillPage extends StatefulWidget {
@@ -66,12 +69,12 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('功法'),
+        title: Text(t('skill.title')),
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [
-            Tab(text: '我的功法'),
-            Tab(text: '功法商店'),
+          tabs:  [
+            Tab(text: '${t('home.tab_profile')}${t('skill.title')}'),
+            Tab(text: '${t('skill.title')} 商店'),
             Tab(text: '加成'),
           ],
         ),
@@ -100,11 +103,11 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
           children: [
             Icon(Icons.fitness_center, size: 80, color: Colors.grey.shade400),
             const SizedBox(height: 16),
-            Text('还没有学习功法', style: TextStyle(color: Colors.grey.shade600)),
+            Text('还没有 ${t('skill.learn')}${t('skill.title')}', style: TextStyle(color: Colors.grey.shade600)),
             const SizedBox(height: 8),
             ElevatedButton(
               onPressed: () => _tabController.animateTo(1),
-              child: const Text('去商店看看'),
+              child: Text('去商店看看'),
             ),
           ],
         ),
@@ -115,6 +118,8 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
       onRefresh: _loadData,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
+        // ignore: deprecated_member_use
+        cacheExtent: 200,
         itemCount: _mySkills.length,
         itemBuilder: (context, index) {
           final skill = _mySkills[index];
@@ -125,8 +130,6 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
   }
 
   Widget _buildMySkillCard(UserSkill skill) {
-    final color = _getCategoryColor(skill.category);
-    
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -136,14 +139,11 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
           children: [
             Row(
               children: [
-                Container(
-                  width: 48,
-                  height: 48,
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha:0.1),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(_getCategoryIcon(skill.category), color: color),
+                // Plan 4: procedural skill icon (custom painter, animated).
+                SkillIconWidget(
+                  category: skill.category,
+                  level: skill.level,
+                  size: 48,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -182,11 +182,11 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '功法加成: +${skill.totalBonus}',
+                  '${t('skill.title')} 加成: +${skill.totalBonus}',
                   style: TextStyle(color: Colors.grey.shade600),
                 ),
                 Text(
-                  '已消耗: ${skill.usedTrueQi} 真气',
+                  '已 ${t('health.calories')}: ${skill.usedTrueQi} ${t('common.qi')}',
                   style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
                 ),
               ],
@@ -196,7 +196,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
               width: double.infinity,
               child: OutlinedButton(
                 onPressed: () => _upgradeSkill(skill.skillId),
-                child: const Text('升级功法'),
+                child: Text('${t('skill.upgrade')}${t('skill.title')}'),
               ),
             ),
           ],
@@ -223,10 +223,10 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
         padding: const EdgeInsets.all(16),
         children: [
           if (attackSkills.isNotEmpty) ...[
-            _buildCategorySection('攻击', Icons.flash_on, AppTheme.realmColor, attackSkills),
+            _buildCategorySection(t('heaven_trial.action_attack'), Icons.flash_on, AppTheme.realmColor, attackSkills),
           ],
           if (defenseSkills.isNotEmpty) ...[
-            _buildCategorySection('防御', Icons.shield, Colors.blue, defenseSkills),
+            _buildCategorySection(t('heaven_trial.action_defend'), Icons.shield, Colors.blue, defenseSkills),
           ],
           if (supportSkills.isNotEmpty) ...[
             _buildCategorySection('辅助', Icons.healing, Colors.green, supportSkills),
@@ -261,18 +261,15 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
-        leading: Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha:0.1),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Center(child: Text(skill.icon, style: const TextStyle(fontSize: 20))),
+        // Plan 4: procedural shop icon — slightly smaller than "我的功法".
+        leading: SkillIconWidget(
+          category: skill.category,
+          level: skill.userLevel > 0 ? skill.userLevel : 1,
+          size: 40,
         ),
         title: Text(skill.name, style: const TextStyle(fontWeight: FontWeight.w500)),
         subtitle: Text(
-          skill.isLearned ? '已学习 Lv.${skill.userLevel}' : '${skill.price} 真气',
+          skill.isLearned ? '已${t('skill.learn')} Lv.${skill.userLevel}' : '${skill.price} ${t('common.qi')}',
           style: TextStyle(
             color: skill.isLearned ? Colors.green : AppTheme.trueQiColor,
           ),
@@ -283,7 +280,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
                   // 切换到"我的功法"Tab查看已学习的功法
                   _tabController.animateTo(0);
                 },
-                child: const Text('已习得'),
+                child: Text('已习得'),
               )
             : ElevatedButton(
                 onPressed: () => _learnSkill(skill.id, skill.price),
@@ -291,7 +288,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
                   backgroundColor: color,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                 ),
-                child: const Text('学习'),
+                child: Text(t('skill.learn')),
               ),
       ),
     );
@@ -300,7 +297,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
   /// 加成 Tab
   Widget _buildBonusesTab() {
     if (_bonuses == null) {
-      return const Center(child: Text('暂无加成数据'));
+      return  Center(child: Text('暂无加成数据'));
     }
 
     return RefreshIndicator(
@@ -316,7 +313,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   children: [
-                    const Text('总真气加成', style: TextStyle(fontSize: 16)),
+                    Text("总\${t('common.qi')}加成", style: TextStyle(fontSize: 16)),
                     const SizedBox(height: 8),
                     Text(
                       '+${_bonuses!.totalBonus}',
@@ -328,7 +325,7 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '来自 ${_bonuses!.details.length} 个功法',
+                      '来自 ${_bonuses!.details.length} 个${t('skill.title')}',
                       style: TextStyle(color: Colors.grey.shade600),
                     ),
                   ],
@@ -339,9 +336,9 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
             // 分类加成
             Row(
               children: [
-                Expanded(child: _buildBonusCard('攻击', _bonuses!.attackBonus, Icons.flash_on, AppTheme.realmColor)),
+                Expanded(child: _buildBonusCard(t('heaven_trial.action_attack'), _bonuses!.attackBonus, Icons.flash_on, AppTheme.realmColor)),
                 const SizedBox(width: 8),
-                Expanded(child: _buildBonusCard('防御', _bonuses!.defenseBonus, Icons.shield, Colors.blue)),
+                Expanded(child: _buildBonusCard(t('heaven_trial.action_defend'), _bonuses!.defenseBonus, Icons.shield, Colors.blue)),
               ],
             ),
             const SizedBox(height: 8),
@@ -380,14 +377,14 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
       await _skillApi.learnSkill(skillId);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('学习成功!')),
+          SnackBar(content: Text('${t('skill.learn')} 成功!')),
         );
         _loadData();
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('学习技能失败，请重试')),
+          SnackBar(content: Text('${t('skill.learn')} 技能失败，请 ${t('common.retry')}')),
         );
       }
     }
@@ -399,14 +396,14 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
       await _skillApi.upgradeSkill(skillId);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('升级成功!')),
+          SnackBar(content: Text('${t('skill.upgrade')} 成功!')),
         );
         _loadData();
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('升级技能失败，请重试')),
+          SnackBar(content: Text('${t('skill.upgrade')} 技能失败，请 ${t('common.retry')}')),
         );
       }
     }
@@ -427,33 +424,18 @@ class _SkillPageState extends State<SkillPage> with SingleTickerProviderStateMix
     }
   }
 
-  IconData _getCategoryIcon(String category) {
-    switch (category) {
-      case 'attack':
-        return Icons.flash_on;
-      case 'defense':
-        return Icons.shield;
-      case 'support':
-        return Icons.healing;
-      case 'speed':
-        return Icons.speed;
-      default:
-        return Icons.fitness_center;
-    }
-  }
-
   String _getCategoryName(String category) {
     switch (category) {
       case 'attack':
-        return '攻击';
+        return t('heaven_trial.action_attack');
       case 'defense':
-        return '防御';
+        return t('heaven_trial.action_defend');
       case 'support':
         return '辅助';
       case 'speed':
         return '身法';
       default:
-        return '功法';
+        return t('skill.title');
     }
   }
 }

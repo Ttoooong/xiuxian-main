@@ -1,6 +1,5 @@
 import 'package:equatable/equatable.dart';
 
-import '../../data/models/user_model.dart';
 
 /// 认证事件基类
 abstract class AuthEvent extends Equatable {

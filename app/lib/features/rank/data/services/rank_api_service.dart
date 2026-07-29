@@ -1,4 +1,3 @@
-import '../../../../core/constants/api_constants.dart';
 import '../../../../core/network/api_client.dart';
 
 /// 排行榜 API 服务
@@ -13,8 +12,7 @@ class RankApiService {
       '/leaderboard/ranks/true-qi',
       queryParameters: {'limit': limit},
     );
-    final data = response.data['data']['entries'] as List;
-    return data.map((e) => RankItem.fromJson(e)).toList();
+    return _parseEntries(response.data['data']);
   }
 
   /// 获取步数排行榜
@@ -26,8 +24,7 @@ class RankApiService {
       '/leaderboard/ranks/steps',
       queryParameters: {'period': period, 'limit': limit},
     );
-    final data = response.data['data']['entries'] as List;
-    return data.map((e) => RankItem.fromJson(e)).toList();
+    return _parseEntries(response.data['data']);
   }
 
   /// 获取境界排行榜
@@ -36,14 +33,24 @@ class RankApiService {
       '/leaderboard/ranks/realm',
       queryParameters: {'limit': limit},
     );
-    final data = response.data['data']['entries'] as List;
-    return data.map((e) => RankItem.fromJson(e)).toList();
+    return _parseEntries(response.data['data']);
   }
 
   /// 获取我的排名
   Future<MyRankResponse> getMyRank() async {
     final response = await _apiClient.get('/leaderboard/ranks/my-rank');
     return MyRankResponse.fromJson(response.data['data']);
+  }
+
+  static List<RankItem> _parseEntries(dynamic data) {
+    if (data is! Map) return const [];
+    // 兼容多种后端字段名：entries / list / items
+    final raw = data['entries'] ?? data['list'] ?? data['items'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(RankItem.fromJson)
+        .toList();
   }
 }
 
@@ -69,14 +76,30 @@ class RankItem {
 
   factory RankItem.fromJson(Map<String, dynamic> json) {
     return RankItem(
-      rank: json['rank'] as int,
-      userId: json['user_id'] as String,
-      nickname: json['nickname'] as String,
-      avatar: json['avatar'] as String?,
-      value: (json['score'] as num?)?.toInt() ?? 0,
-      realm: json['realm_name'] as String?,
-      realmLevel: json['realm_level'] as int?,
+      rank: _toInt(json['rank']),
+      userId: json['user_id']?.toString() ?? '',
+      nickname: json['nickname']?.toString() ?? '道友',
+      avatar: json['avatar']?.toString(),
+      value: _toInt(json['score'] ?? json['value']),
+      realm: json['realm_name']?.toString(),
+      realmLevel: _tryInt(json['realm_level']),
     );
+  }
+
+  static int _toInt(dynamic v) {
+    if (v == null) return 0;
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    if (v is String) return int.tryParse(v) ?? 0;
+    return 0;
+  }
+
+  static int? _tryInt(dynamic v) {
+    if (v == null) return null;
+    if (v is int) return v;
+    if (v is num) return v.toInt();
+    if (v is String) return int.tryParse(v);
+    return null;
   }
 }
 
@@ -96,10 +119,10 @@ class MyRankResponse {
 
   factory MyRankResponse.fromJson(Map<String, dynamic> json) {
     return MyRankResponse(
-      trueQiRank: json['true_qi_rank'] as int,
-      stepsRank: json['steps_rank'] as int,
-      realmRank: json['realm_rank'] as int,
-      totalUsers: json['total_users'] as int,
+      trueQiRank: RankItem._toInt(json['true_qi_rank']),
+      stepsRank: RankItem._toInt(json['steps_rank']),
+      realmRank: RankItem._toInt(json['realm_rank']),
+      totalUsers: RankItem._toInt(json['total_users']),
     );
   }
 }

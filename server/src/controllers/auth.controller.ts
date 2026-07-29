@@ -4,6 +4,7 @@ import { registerSchema, loginSchema, updateUserSchema, validate } from '../vali
 import { userRepository } from '../models/user.repository';
 import { setSessionCookie, clearSessionCookie } from '../middleware/auth.middleware';
 import db from '../models/database';
+import { assertSafeIdentifier } from '../utils/sql-safety';
 
 export class AuthController {
   // 用户注册
@@ -55,7 +56,7 @@ export class AuthController {
   }
 
   // 退出登录
-  logout(req: Request, res: Response, next: NextFunction): void {
+  async logout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       // 从 Authorization header 获取
       let token: string | undefined;
@@ -71,14 +72,14 @@ export class AuthController {
       if (req.tokenJti && req.userId) {
         const { tokenBlacklistRepository } = require('../models/token-blacklist.repository');
         const exp = req.tokenExp || Math.floor(Date.now() / 1000) + 86400;
-        tokenBlacklistRepository.add(req.tokenJti, req.userId, exp);
+        await tokenBlacklistRepository.add(req.tokenJti, req.userId, exp);
         if (refreshToken) {
-          authService.logout('', refreshToken);
+          await authService.logout('', refreshToken);
         }
       } else if (token) {
-        authService.logout(token, refreshToken);
+        await authService.logout(token, refreshToken);
       } else if (refreshToken) {
-        authService.logout('', refreshToken);
+        await authService.logout('', refreshToken);
       }
 
       clearSessionCookie(res);
@@ -94,10 +95,10 @@ export class AuthController {
   }
 
   // 刷新 Token
-  refreshToken(req: Request, res: Response, next: NextFunction): void {
+  async refreshToken(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { refreshToken } = req.body;
-      
+
       if (!refreshToken) {
         res.status(400).json({
           code: 400,
@@ -107,8 +108,8 @@ export class AuthController {
         return;
       }
 
-      const tokens = authService.refreshToken(refreshToken);
-      
+      const tokens = await authService.refreshToken(refreshToken);
+
       res.json({
         code: 0,
         message: '令牌刷新成功',
@@ -121,10 +122,10 @@ export class AuthController {
   }
 
   // 获取当前用户信息
-  getCurrentUser(req: Request, res: Response, next: NextFunction): void {
+  async getCurrentUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const userId = req.userId!;
-      const user = userRepository.findById(userId);
+      const user = await userRepository.findById(userId);
 
       if (!user) {
         res.status(404).json({
@@ -135,21 +136,21 @@ export class AuthController {
         return;
       }
 
-      const cultivation = userRepository.getCultivation(userId);
+      const cultivation = await userRepository.getCultivation(userId);
       const { password_hash, ...userWithoutPassword } = user;
 
       // 查询今日真气和步数
       const today = new Date().toISOString().split('T')[0];
-      const dailyRecord = db.get(
+      const dailyRecord = await db.get(
         'SELECT COALESCE(qi_earned, 0) as qi_earned, COALESCE(steps, 0) as steps FROM daily_qi_records WHERE user_id = ? AND record_date = ?',
         [userId, today]
       ) as { qi_earned: number; steps: number } | null;
 
       // 查询总步数
-      const totalStepsResult = db.get(
+      const totalStepsResult = await db.get(
         'SELECT COALESCE(SUM(steps), 0) as total FROM daily_qi_records WHERE user_id = ?',
         [userId]
-      ) as { total: number };
+      ) as { total: string } | null;
 
       // 境界加成倍率：每境界增加5%
       const realmMultiplier = 1.0 + (cultivation?.realm_level ?? 0) * 0.05;
@@ -171,7 +172,7 @@ export class AuthController {
           true_qi: dailyRecord?.qi_earned ?? 0,
           total_qi: cultivation?.total_qi ?? 0,
           current_qi: cultivation?.current_qi ?? 0,
-          total_steps: totalStepsResult?.total ?? 0,
+          total_steps: parseInt(totalStepsResult?.total ?? '0', 10),
           daily_steps: dailyRecord?.steps ?? 0,
         },
         timestamp: Date.now(),
@@ -182,29 +183,37 @@ export class AuthController {
   }
 
   // 更新用户信息
-  updateUser(req: Request, res: Response, next: NextFunction): void {
+  async updateUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const userId = req.userId!;
 
+      // 字段白名单：仅允许更新可编辑的公开字段
+      const { phone, email, nickname, avatar, bio } = req.body;
+      const safeUpdates: Record<string, unknown> = {};
+      if (phone !== undefined) safeUpdates.phone = phone;
+      if (email !== undefined) safeUpdates.email = email;
+      if (nickname !== undefined) safeUpdates.nickname = nickname;
+      if (avatar !== undefined) safeUpdates.avatar = avatar;
+      if (bio !== undefined) safeUpdates.bio = bio;
+
       // 检查手机号/邮箱唯一性
-      const { phone, email } = req.body;
       if (phone) {
-        const existing = userRepository.findByPhone(phone);
+        const existing = await userRepository.findByPhone(phone);
         if (existing && existing.id !== userId) {
           res.status(409).json({ code: 409, message: '手机号已被使用', timestamp: Date.now() });
           return;
         }
       }
       if (email) {
-        const existing = userRepository.findByEmail(email);
+        const existing = await userRepository.findByEmail(email);
         if (existing && existing.id !== userId) {
           res.status(409).json({ code: 409, message: '邮箱已被使用', timestamp: Date.now() });
           return;
         }
       }
 
-      const updatedUser = userRepository.update(userId, req.body);
-      
+      const updatedUser = await userRepository.update(userId, safeUpdates);
+
       if (!updatedUser) {
         res.status(404).json({
           code: 404,
@@ -215,7 +224,7 @@ export class AuthController {
       }
 
       const { password_hash, ...userWithoutPassword } = updatedUser;
-      
+
       res.json({
         code: 0,
         message: '更新成功',
@@ -228,11 +237,16 @@ export class AuthController {
   }
 
   // 删除用户
-  deleteUser(req: Request, res: Response, next: NextFunction): void {
+  async deleteUser(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const userId = req.userId!;
-      const success = userRepository.delete(userId);
-      
+
+      // 撤销该用户所有未过期 token（必须在删库前完成，避免悬挂 token 继续访问）
+      const { tokenBlacklistRepository } = require('../models/token-blacklist.repository');
+      await tokenBlacklistRepository.revokeUserTokens(userId);
+
+      const success = await userRepository.delete(userId);
+
       if (!success) {
         res.status(404).json({
           code: 404,
@@ -241,11 +255,131 @@ export class AuthController {
         });
         return;
       }
-      
+
       clearSessionCookie(res);
       res.json({
         code: 0,
         message: '账号已删除',
+        timestamp: Date.now(),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GDPR / 个保法: 导出用户全部个人数据
+  async exportUserData(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = req.userId!;
+      const user = await userRepository.findById(userId);
+      if (!user) {
+        res.status(404).json({ code: 404, message: '用户不存在', timestamp: Date.now() });
+        return;
+      }
+
+      // Pull all user-related data via parameterized queries. Field names map
+      // to the public tables; this is the single source of truth for what is
+      // considered "personal data" for the export payload.
+      const tables = [
+        'cultivation',
+        'daily_qi_records',
+        'health_sync_records',
+        'user_achievements',
+        'user_tasks',
+        'friends',
+        'friend_requests',
+        'chat_messages',
+        'chat_rooms',
+        'orders',
+        'feedback',
+        'notifications',
+      ];
+
+      const exportData: Record<string, unknown[]> = {};
+      for (const table of tables) {
+        try {
+          assertSafeIdentifier(table, 'table name'); // T1.8：白名单校验，防 SQL 注入
+          const rows = await db.all(
+            `SELECT * FROM ${table} WHERE user_id = ?`,
+            [userId],
+          );
+          exportData[table] = rows as unknown[];
+        } catch (e) {
+          // 表可能不存在 / 标识符非法；记录为空数组以提示导出方
+          exportData[table] = [];
+        }
+      }
+
+      const { password_hash, ...userSafe } = user;
+      res.json({
+        code: 0,
+        message: 'ok',
+        data: {
+          exported_at: new Date().toISOString(),
+          schema_version: '1.0',
+          profile: userSafe,
+          records: exportData,
+        },
+        timestamp: Date.now(),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GDPR / 个保法: 永久删除账号及全部关联数据（带二次确认）
+  async gdprDeleteUser(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const userId = req.userId!;
+      const { confirmation } = req.body ?? {};
+
+      if (confirmation !== 'DELETE_MY_ACCOUNT_PERMANENTLY') {
+        res.status(400).json({
+          code: 400,
+          message: '请提供正确的确认字符串',
+          timestamp: Date.now(),
+        });
+        return;
+      }
+
+      // 先撤销 token，再删除数据，最后清除会话 Cookie
+      const { tokenBlacklistRepository } = require('../models/token-blacklist.repository');
+      await tokenBlacklistRepository.revokeUserTokens(userId);
+
+      const tables = [
+        'cultivation',
+        'daily_qi_records',
+        'health_sync_records',
+        'user_achievements',
+        'user_tasks',
+        'friends',
+        'friend_requests',
+        'chat_messages',
+        'chat_room_members',
+        'orders',
+        'feedback',
+        'notifications',
+        'settings',
+      ];
+      for (const table of tables) {
+        try {
+          assertSafeIdentifier(table, 'table name'); // T1.8：白名单校验，防 SQL 注入
+          await db.run(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
+        } catch {
+          // 表可能不存在 / 标识符非法，继续
+        }
+      }
+
+      const success = await userRepository.delete(userId);
+      if (!success) {
+        res.status(404).json({ code: 404, message: '用户不存在', timestamp: Date.now() });
+        return;
+      }
+
+      clearSessionCookie(res);
+      res.json({
+        code: 0,
+        message: '账号及全部数据已永久删除',
         timestamp: Date.now(),
       });
     } catch (error) {

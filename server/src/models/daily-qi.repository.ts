@@ -27,193 +27,138 @@ export interface HealthData {
 }
 
 export class DailyQiRepository {
-  // 创建或更新每日记录
-  upsert(userId: string, date: string, data: HealthData, qiEarned: number, qiBonus: number = 0, tx?: TransactionWrapper): DailyQiRecord {
-    const existing = this.findByUserAndDate(userId, date, tx);
+  async upsert(userId: string, date: string, data: HealthData, qiEarned: number, qiBonus: number = 0, tx?: TransactionWrapper): Promise<DailyQiRecord> {
+    const existing = await this.findByUserAndDate(userId, date, tx);
     const now = new Date().toISOString();
 
     if (existing) {
-      // qi_earned/qi_bonus 取历史最大值，避免数据纠正时排行榜失真
-      // 设置上限防止异常数据永久膨胀（100万真气/天为合理上限）
       const MAX_DAILY_QI = 1000000;
       const maxQiEarned = Math.min(Math.max(existing.qi_earned, qiEarned), MAX_DAILY_QI);
       const maxQiBonus = Math.min(Math.max(existing.qi_bonus, qiBonus), MAX_DAILY_QI);
 
+      const updateSql = `UPDATE daily_qi_records
+          SET steps = ?, running_distance = ?, cycling_distance = ?, exercise_duration = ?,
+              calories = ?, sleep_hours = ?, qi_earned = ?, qi_bonus = ?, updated_at = ?
+          WHERE id = ?`;
+      const params = [
+        Math.max(data.steps ?? 0, existing.steps ?? 0),
+        Math.max(data.running_distance ?? 0, existing.running_distance ?? 0),
+        Math.max(data.cycling_distance ?? 0, existing.cycling_distance ?? 0),
+        Math.max(data.exercise_duration ?? 0, existing.exercise_duration ?? 0),
+        Math.max(data.calories ?? 0, existing.calories ?? 0),
+        Math.max(data.sleep_hours ?? 0, existing.sleep_hours ?? 0),
+        maxQiEarned,
+        maxQiBonus,
+        now,
+        existing.id,
+      ];
       if (tx) {
-        tx.run(`
-          UPDATE daily_qi_records
-          SET steps = ?, running_distance = ?, cycling_distance = ?, exercise_duration = ?,
-              calories = ?, sleep_hours = ?, qi_earned = ?, qi_bonus = ?, updated_at = ?
-          WHERE id = ?
-        `, [
-          Math.max(data.steps ?? 0, existing.steps ?? 0),
-          Math.max(data.running_distance ?? 0, existing.running_distance ?? 0),
-          Math.max(data.cycling_distance ?? 0, existing.cycling_distance ?? 0),
-          Math.max(data.exercise_duration ?? 0, existing.exercise_duration ?? 0),
-          Math.max(data.calories ?? 0, existing.calories ?? 0),
-          Math.max(data.sleep_hours ?? 0, existing.sleep_hours ?? 0),
-          maxQiEarned,
-          maxQiBonus,
-          now,
-          existing.id
-        ]);
+        await tx.run(updateSql, params);
       } else {
-        const stmt = db.prepare(`
-          UPDATE daily_qi_records
-          SET steps = ?, running_distance = ?, cycling_distance = ?, exercise_duration = ?,
-              calories = ?, sleep_hours = ?, qi_earned = ?, qi_bonus = ?, updated_at = ?
-          WHERE id = ?
-        `);
-
-        stmt.run(
-          Math.max(data.steps ?? 0, existing.steps ?? 0),
-          Math.max(data.running_distance ?? 0, existing.running_distance ?? 0),
-          Math.max(data.cycling_distance ?? 0, existing.cycling_distance ?? 0),
-          Math.max(data.exercise_duration ?? 0, existing.exercise_duration ?? 0),
-          Math.max(data.calories ?? 0, existing.calories ?? 0),
-          Math.max(data.sleep_hours ?? 0, existing.sleep_hours ?? 0),
-          maxQiEarned,
-          maxQiBonus,
-          now,
-          existing.id
-        );
+        await db.run(updateSql, params);
       }
-
-      return this.findByUserAndDate(userId, date, tx)!;
+      return (await this.findByUserAndDate(userId, date, tx))!;
     } else {
       const id = uuidv4();
-
+      const insertSql = `INSERT INTO daily_qi_records
+          (id, user_id, record_date, steps, running_distance, cycling_distance,
+           exercise_duration, calories, sleep_hours, qi_earned, qi_bonus, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      const params = [
+        id, userId, date,
+        data.steps || 0,
+        data.running_distance || 0,
+        data.cycling_distance || 0,
+        data.exercise_duration || 0,
+        data.calories || 0,
+        data.sleep_hours || 0,
+        qiEarned, qiBonus,
+        now, now,
+      ];
       if (tx) {
-        tx.run(`
-          INSERT INTO daily_qi_records
-          (id, user_id, record_date, steps, running_distance, cycling_distance,
-           exercise_duration, calories, sleep_hours, qi_earned, qi_bonus, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `, [
-          id, userId, date,
-          data.steps || 0,
-          data.running_distance || 0,
-          data.cycling_distance || 0,
-          data.exercise_duration || 0,
-          data.calories || 0,
-          data.sleep_hours || 0,
-          qiEarned, qiBonus,
-          now, now
-        ]);
+        await tx.run(insertSql, params);
       } else {
-        const stmt = db.prepare(`
-          INSERT INTO daily_qi_records
-          (id, user_id, record_date, steps, running_distance, cycling_distance,
-           exercise_duration, calories, sleep_hours, qi_earned, qi_bonus, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `);
-
-        stmt.run(
-          id, userId, date,
-          data.steps || 0,
-          data.running_distance || 0,
-          data.cycling_distance || 0,
-          data.exercise_duration || 0,
-          data.calories || 0,
-          data.sleep_hours || 0,
-          qiEarned, qiBonus,
-          now, now
-        );
+        await db.run(insertSql, params);
       }
-
-      return this.findByUserAndDate(userId, date, tx)!;
+      return (await this.findByUserAndDate(userId, date, tx))!;
     }
   }
 
-  // 根据用户和日期查找记录
-  findByUserAndDate(userId: string, date: string, tx?: TransactionWrapper): DailyQiRecord | null {
+  async findByUserAndDate(userId: string, date: string, tx?: TransactionWrapper): Promise<DailyQiRecord | null> {
     if (tx) {
-      return tx.get('SELECT * FROM daily_qi_records WHERE user_id = ? AND record_date = ?', [userId, date]) as DailyQiRecord | null;
+      return await tx.get('SELECT * FROM daily_qi_records WHERE user_id = ? AND record_date = ?', [userId, date]) as DailyQiRecord | null;
     }
-    const stmt = db.prepare('SELECT * FROM daily_qi_records WHERE user_id = ? AND record_date = ?');
-    return stmt.get(userId, date) as DailyQiRecord | null;
+    return await db.get('SELECT * FROM daily_qi_records WHERE user_id = ? AND record_date = ?', [userId, date]) as DailyQiRecord | null;
   }
 
-  // 获取用户日期范围内的记录
-  findByUserAndDateRange(userId: string, startDate: string, endDate: string): DailyQiRecord[] {
-    const stmt = db.prepare(`
-      SELECT * FROM daily_qi_records 
-      WHERE user_id = ? AND record_date >= ? AND record_date <= ?
-      ORDER BY record_date DESC
-    `);
-    return stmt.all(userId, startDate, endDate) as DailyQiRecord[];
+  async findByUserAndDateRange(userId: string, startDate: string, endDate: string): Promise<DailyQiRecord[]> {
+    return await db.all(
+      `SELECT * FROM daily_qi_records
+       WHERE user_id = ? AND record_date >= ? AND record_date <= ?
+       ORDER BY record_date DESC`,
+      [userId, startDate, endDate]
+    ) as DailyQiRecord[];
   }
 
-  // 获取用户最近 N 天的记录
-  findRecentByUser(userId: string, days: number = 7): DailyQiRecord[] {
-    const stmt = db.prepare(`
-      SELECT * FROM daily_qi_records
-      WHERE user_id = ?
-      ORDER BY record_date DESC
-      LIMIT ?
-    `);
-    return stmt.all(userId, days) as DailyQiRecord[];
+  async findRecentByUser(userId: string, days: number = 7): Promise<DailyQiRecord[]> {
+    return await db.all(
+      `SELECT * FROM daily_qi_records WHERE user_id = ? ORDER BY record_date DESC LIMIT ?`,
+      [userId, days]
+    ) as DailyQiRecord[];
   }
 
-  // 获取用户历史记录（按天数）
-  getHistory(userId: string, days: number = 7): DailyQiRecord[] {
+  async getHistory(userId: string, days: number = 7): Promise<DailyQiRecord[]> {
     const endDate = new Date().toISOString().split('T')[0];
     const startDate = new Date(Date.now() - days * 86400000).toISOString().split('T')[0];
-
-    const stmt = db.prepare(`
-      SELECT * FROM daily_qi_records
-      WHERE user_id = ? AND record_date >= ? AND record_date <= ?
-      ORDER BY record_date DESC
-    `);
-    return stmt.all(userId, startDate, endDate) as DailyQiRecord[];
+    return await db.all(
+      `SELECT * FROM daily_qi_records
+       WHERE user_id = ? AND record_date >= ? AND record_date <= ?
+       ORDER BY record_date DESC`,
+      [userId, startDate, endDate]
+    ) as DailyQiRecord[];
   }
 
-  // 获取日行榜
-  getDailyLeaderboard(date: string, limit: number = 100): DailyQiRecord[] {
-    const stmt = db.prepare(`
-      SELECT d.*, u.username, u.nickname, uc.realm_level, uc.realm_name
-      FROM daily_qi_records d
-      JOIN users u ON d.user_id = u.id
-      JOIN user_cultivation uc ON d.user_id = uc.user_id
-      WHERE d.record_date = ? AND u.status = 1
-      ORDER BY d.qi_earned DESC
-      LIMIT ?
-    `);
-    return stmt.all(date, limit) as DailyQiRecord[];
+  async getDailyLeaderboard(date: string, limit: number = 100): Promise<DailyQiRecord[]> {
+    return await db.all(
+      `SELECT d.*, u.username, u.nickname, uc.realm_level, uc.realm_name
+       FROM daily_qi_records d
+       JOIN users u ON d.user_id = u.id
+       JOIN user_cultivation uc ON d.user_id = uc.user_id
+       WHERE d.record_date = ? AND u.status = 1
+       ORDER BY d.qi_earned DESC
+       LIMIT ?`,
+      [date, limit]
+    ) as DailyQiRecord[];
   }
 
-  // 获取周修榜
-  getWeeklyLeaderboard(startDate: string, endDate: string, limit: number = 100): { user_id: string; total_qi: number; username: string; nickname: string; realm_level: number; realm_name: string }[] {
-    const stmt = db.prepare(`
-      SELECT 
+  async getWeeklyLeaderboard(startDate: string, endDate: string, limit: number = 100): Promise<any[]> {
+    return await db.all(
+      `SELECT
         d.user_id,
         u.username,
         u.nickname,
         uc.realm_level,
         uc.realm_name,
         SUM(d.qi_earned) as total_qi
-      FROM daily_qi_records d
-      JOIN users u ON d.user_id = u.id
-      JOIN user_cultivation uc ON d.user_id = uc.user_id
-      WHERE d.record_date >= ? AND d.record_date <= ? AND u.status = 1
-      GROUP BY d.user_id
-      ORDER BY total_qi DESC
-      LIMIT ?
-    `);
-    return stmt.all(startDate, endDate, limit) as any[];
+       FROM daily_qi_records d
+       JOIN users u ON d.user_id = u.id
+       JOIN user_cultivation uc ON d.user_id = uc.user_id
+       WHERE d.record_date >= ? AND d.record_date <= ? AND u.status = 1
+       GROUP BY d.user_id, u.username, u.nickname, uc.realm_level, uc.realm_name
+       ORDER BY total_qi DESC
+       LIMIT ?`,
+      [startDate, endDate, limit]
+    );
   }
 
-  // 获取月道榜
-  getMonthlyLeaderboard(year: number, month: number, limit: number = 100): { user_id: string; total_qi: number; username: string; nickname: string; realm_level: number; realm_name: string }[] {
+  async getMonthlyLeaderboard(year: number, month: number, limit: number = 100): Promise<any[]> {
     const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
     const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
     const endDate = `${year}-${String(month).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
-
-    return this.getWeeklyLeaderboard(startDate, endDate, limit);
+    return await this.getWeeklyLeaderboard(startDate, endDate, limit);
   }
 
-  // 获取用户统计数据
-  getUserStats(userId: string, days: number = 30): {
+  async getUserStats(userId: string, days: number = 30): Promise<{
     totalSteps: number;
     totalRunning: number;
     totalCycling: number;
@@ -222,32 +167,31 @@ export class DailyQiRepository {
     totalQi: number;
     avgQi: number;
     activeDays: number;
-  } {
-    const stmt = db.prepare(`
-      SELECT
-        SUM(steps) as total_steps,
-        SUM(running_distance) as total_running,
-        SUM(cycling_distance) as total_cycling,
-        SUM(exercise_duration) as total_exercise,
-        SUM(calories) as total_calories,
-        SUM(qi_earned) as total_qi,
-        COUNT(*) as active_days
-      FROM daily_qi_records
-      WHERE user_id = ? AND record_date >= ?
-    `);
-
+  }> {
     const startDate = new Date(Date.now() - days * 86400000).toISOString().split('T')[0];
-    const result = stmt.get(userId, startDate) as any;
+    const result = await db.get(
+      `SELECT
+        COALESCE(SUM(steps), 0) as total_steps,
+        COALESCE(SUM(running_distance), 0) as total_running,
+        COALESCE(SUM(cycling_distance), 0) as total_cycling,
+        COALESCE(SUM(exercise_duration), 0) as total_exercise,
+        COALESCE(SUM(calories), 0) as total_calories,
+        COALESCE(SUM(qi_earned), 0) as total_qi,
+        COUNT(*) as active_days
+       FROM daily_qi_records
+       WHERE user_id = ? AND record_date >= ?`,
+      [userId, startDate]
+    ) as any;
 
     return {
-      totalSteps: result.total_steps || 0,
-      totalRunning: result.total_running || 0,
-      totalCycling: result.total_cycling || 0,
-      totalExercise: result.total_exercise || 0,
-      totalCalories: result.total_calories || 0,
-      totalQi: result.total_qi || 0,
-      avgQi: result.active_days > 0 ? Math.round((result.total_qi || 0) / result.active_days) : 0,
-      activeDays: result.active_days || 0,
+      totalSteps: parseInt(result.total_steps, 10) || 0,
+      totalRunning: parseFloat(result.total_running) || 0,
+      totalCycling: parseFloat(result.total_cycling) || 0,
+      totalExercise: parseInt(result.total_exercise, 10) || 0,
+      totalCalories: parseInt(result.total_calories, 10) || 0,
+      totalQi: parseInt(result.total_qi, 10) || 0,
+      avgQi: result.active_days > 0 ? Math.round((parseInt(result.total_qi, 10) || 0) / result.active_days) : 0,
+      activeDays: parseInt(result.active_days, 10) || 0,
     };
   }
 }

@@ -27,10 +27,14 @@ class RealmBloc extends Bloc<RealmEvent, RealmState> {
     emit(const RealmLoading());
 
     try {
-      final results = await Future.wait([
-        _realmApiService.getBreakthroughStatus().catchError((e) => null),
+      final results = await Future.wait<dynamic>([
+        _realmApiService
+            .getBreakthroughStatus()
+            .catchError((Object e) => BreakthroughStatus.empty()),
         _realmApiService.getAllRealms(),
-        _realmApiService.getUserRealm().catchError((e) => null),
+        _realmApiService
+            .getUserRealm()
+            .catchError((Object e) => UserRealm.empty()),
       ]);
 
       emit(RealmLoaded(
@@ -101,10 +105,14 @@ class RealmBloc extends Bloc<RealmEvent, RealmState> {
   /// 重新加载境界数据
   Future<void> _reloadData(Emitter<RealmState> emit) async {
     try {
-      final results = await Future.wait([
-        _realmApiService.getBreakthroughStatus().catchError((e) => null),
+      final results = await Future.wait<dynamic>([
+        _realmApiService
+            .getBreakthroughStatus()
+            .catchError((Object e) => BreakthroughStatus.empty()),
         _realmApiService.getAllRealms(),
-        _realmApiService.getUserRealm().catchError((e) => null),
+        _realmApiService
+            .getUserRealm()
+            .catchError((Object e) => UserRealm.empty()),
       ]);
 
       emit(RealmLoaded(

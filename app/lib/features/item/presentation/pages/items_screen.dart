@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'artifact_page.dart';
 import 'pet_page.dart';
 import 'herb_page.dart';
+import '../../../../l10n/translations.dart';
+
 
 /// 物品中心页面
 class ItemsScreen extends StatelessWidget {
@@ -13,11 +15,11 @@ class ItemsScreen extends StatelessWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('物品中心'),
-          bottom: const TabBar(
+          title: Text('物品中心'),
+          bottom:  TabBar(
             tabs: [
-              Tab(text: '法宝', icon: Icon(Icons.sports_martial_arts)),
-              Tab(text: '灵宠', icon: Icon(Icons.pets)),
+              Tab(text: t('item.tab_artifacts'), icon: Icon(Icons.sports_martial_arts)),
+              Tab(text: t('item.tab_pets'), icon: Icon(Icons.pets)),
               Tab(text: '药材', icon: Icon(Icons.grass)),
             ],
           ),

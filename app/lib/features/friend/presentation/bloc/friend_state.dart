@@ -24,22 +24,26 @@ class FriendLoading extends FriendState {
 class FriendsLoaded extends FriendState {
   final List<Friend> friends;
   final List<FriendRequest> pendingRequests;
+  final List<Friend> blockedUsers;
 
   const FriendsLoaded({
     this.friends = const [],
     this.pendingRequests = const [],
+    this.blockedUsers = const [],
   });
 
   @override
-  List<Object?> get props => [friends, pendingRequests];
+  List<Object?> get props => [friends, pendingRequests, blockedUsers];
 
   FriendsLoaded copyWith({
     List<Friend>? friends,
     List<FriendRequest>? pendingRequests,
+    List<Friend>? blockedUsers,
   }) {
     return FriendsLoaded(
       friends: friends ?? this.friends,
       pendingRequests: pendingRequests ?? this.pendingRequests,
+      blockedUsers: blockedUsers ?? this.blockedUsers,
     );
   }
 }
@@ -59,15 +63,17 @@ class FriendActionSuccess extends FriendState {
   final String message;
   final List<Friend>? friends;
   final List<FriendRequest>? pendingRequests;
+  final List<Friend>? blockedUsers;
 
   const FriendActionSuccess({
     required this.message,
     this.friends,
     this.pendingRequests,
+    this.blockedUsers,
   });
 
   @override
-  List<Object?> get props => [message, friends, pendingRequests];
+  List<Object?> get props => [message, friends, pendingRequests, blockedUsers];
 }
 
 /// 好友错误

@@ -47,6 +47,12 @@ coverage/
 *.sqlite
 *.db
 
+# T2 Backup output (mysqldump + binlog + encrypted) — never commit
+server/backups/
+!server/backups/.gitkeep
+*.gpg
+*.uploaded
+
 # Misc
 *.swp
 *.swo

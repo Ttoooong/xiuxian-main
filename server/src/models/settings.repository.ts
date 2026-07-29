@@ -8,9 +8,13 @@ export interface UserSettings {
   tribulation_reminder: number;
   friend_request_notify: number;
   sect_invite_notify: number;
+  marketing_push: number;
   language: string;
   theme: string;
   onboarding_completed: number;
+  dnd_enabled: number;
+  dnd_start_time: string | null;
+  dnd_end_time: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -20,6 +24,7 @@ export interface UpdateSettingsData {
   tribulation_reminder?: number;
   friend_request_notify?: number;
   sect_invite_notify?: number;
+  marketing_push?: number;
   language?: string;
   theme?: string;
   onboarding_completed?: number;
@@ -27,30 +32,29 @@ export interface UpdateSettingsData {
 
 export class SettingsRepository {
   // 获取用户设置
-  getUserSettings(userId: string): UserSettings {
-    let settings = this.findById(userId);
+  async getUserSettings(userId: string): Promise<UserSettings> {
+    let settings = await this.findById(userId);
     if (!settings) {
-      settings = this.createDefault(userId);
+      settings = await this.createDefault(userId);
     }
     return settings;
   }
 
   // 根据用户ID查找设置
-  findById(userId: string): UserSettings | null {
-    const stmt = db.prepare('SELECT * FROM user_settings WHERE user_id = ?');
-    return stmt.get(userId) as UserSettings | null;
+  async findById(userId: string): Promise<UserSettings | null> {
+    return (await db.get('SELECT * FROM user_settings WHERE user_id = ?', [userId])) as UserSettings | null;
   }
 
   // 创建默认设置
-  createDefault(userId: string): UserSettings {
+  async createDefault(userId: string): Promise<UserSettings> {
     const id = uuidv4();
     const now = new Date().toISOString();
 
-    const stmt = db.prepare(`
-      INSERT INTO user_settings (id, user_id, notification_enabled, tribulation_reminder, friend_request_notify, sect_invite_notify, language, theme, onboarding_completed, created_at, updated_at)
-      VALUES (?, ?, 1, 1, 1, 1, 'zh_CN', 'auto', 0, ?, ?)
-    `);
-    stmt.run(id, userId, now, now);
+    await db.run(
+      `INSERT INTO user_settings (id, user_id, notification_enabled, tribulation_reminder, friend_request_notify, sect_invite_notify, marketing_push, language, theme, onboarding_completed, created_at, updated_at)
+       VALUES (?, ?, 1, 1, 1, 1, 1, 'zh_CN', 'auto', 0, ?, ?)`,
+      [id, userId, now, now]
+    );
 
     return {
       id,
@@ -59,16 +63,20 @@ export class SettingsRepository {
       tribulation_reminder: 1,
       friend_request_notify: 1,
       sect_invite_notify: 1,
+      marketing_push: 1,
       language: 'zh_CN',
       theme: 'auto',
       onboarding_completed: 0,
+      dnd_enabled: 0,
+      dnd_start_time: null,
+      dnd_end_time: null,
       created_at: now,
       updated_at: now,
     };
   }
 
   // 更新设置
-  updateSettings(userId: string, data: UpdateSettingsData): UserSettings {
+  async updateSettings(userId: string, data: UpdateSettingsData): Promise<UserSettings> {
     const fields: string[] = [];
     const values: any[] = [];
 
@@ -88,6 +96,10 @@ export class SettingsRepository {
       fields.push('sect_invite_notify = ?');
       values.push(data.sect_invite_notify);
     }
+    if (data.marketing_push !== undefined) {
+      fields.push('marketing_push = ?');
+      values.push(data.marketing_push);
+    }
     if (data.language !== undefined) {
       fields.push('language = ?');
       values.push(data.language);
@@ -101,35 +113,35 @@ export class SettingsRepository {
       values.push(data.onboarding_completed);
     }
 
-    if (fields.length === 0) return this.getUserSettings(userId);
+    if (fields.length === 0) return await this.getUserSettings(userId);
 
     fields.push('updated_at = ?');
     values.push(new Date().toISOString());
     values.push(userId);
 
-    const stmt = db.prepare(`UPDATE user_settings SET ${fields.join(', ')} WHERE user_id = ?`);
-    stmt.run(...values);
+    await db.run(`UPDATE user_settings SET ${fields.join(', ')} WHERE user_id = ?`, values);
 
-    return this.getUserSettings(userId);
+    return await this.getUserSettings(userId);
   }
 
   // 重置为默认设置
-  resetToDefault(userId: string): UserSettings {
-    const stmt = db.prepare(`
-      UPDATE user_settings SET 
-        notification_enabled = 1, 
-        tribulation_reminder = 1, 
-        friend_request_notify = 1, 
-        sect_invite_notify = 1, 
-        language = 'zh_CN',
-        theme = 'auto',
-        onboarding_completed = 0,
-        updated_at = ?
-      WHERE user_id = ?
-    `);
-    stmt.run(new Date().toISOString(), userId);
+  async resetToDefault(userId: string): Promise<UserSettings> {
+    await db.run(
+      `UPDATE user_settings SET
+         notification_enabled = 1,
+         tribulation_reminder = 1,
+         friend_request_notify = 1,
+         sect_invite_notify = 1,
+         marketing_push = 1,
+         language = 'zh_CN',
+         theme = 'auto',
+         onboarding_completed = 0,
+         updated_at = ?
+       WHERE user_id = ?`,
+      [new Date().toISOString(), userId]
+    );
 
-    return this.getUserSettings(userId);
+    return await this.getUserSettings(userId);
   }
 }
 

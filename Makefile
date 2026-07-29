@@ -1,7 +1,8 @@
-.PHONY: dev build up down logs ps clean init-db
+.PHONY: dev build up down logs ps clean init-db restart
 
 dev:
-	docker-compose up -d postgres
+	# 启动 MySQL 容器 myself-sql
+	docker start myself-sql 2>/dev/null || true
 	cd server && npm run dev
 
 build:
@@ -17,15 +18,15 @@ logs:
 	docker-compose logs -f
 
 ps:
-	docker-compose ps
+	docker ps
 
 clean:
 	docker-compose down -v
 	docker system prune -f
 
 init-db:
-	docker-compose up -d postgres
-	sleep 2
-	docker-compose exec postgres psql -U ${DB_USER} -d ${DB_NAME} -c "SELECT 1"
+	# 确保 myself-sql MySQL 容器健康
+	docker start myself-sql 2>/dev/null || true
+	docker exec myself-sql mysqladmin ping -h 127.0.0.1 -u root -proot_pwd
 
 restart: down up

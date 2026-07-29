@@ -3,6 +3,8 @@ import 'package:get_it/get_it.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/models/item_model.dart';
 import '../../data/services/item_api_service.dart';
+import '../../../../l10n/translations.dart';
+
 
 /// 灵宠页面
 class PetPage extends StatefulWidget {
@@ -88,12 +90,12 @@ class _PetPageState extends State<PetPage> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('灵宠'),
+        title: Text(t('item.tab_pets')),
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [
+          tabs:  [
             Tab(text: '商城', icon: Icon(Icons.store)),
-            Tab(text: '我的灵宠', icon: Icon(Icons.pets)),
+            Tab(text: '${t('home.tab_profile')}${t('item.tab_pets')}', icon: Icon(Icons.pets)),
           ],
         ),
       ),
@@ -112,6 +114,8 @@ class _PetPageState extends State<PetPage> with SingleTickerProviderStateMixin {
   Widget _buildShopList() {
     return ListView.builder(
       padding: const EdgeInsets.all(12),
+      // ignore: deprecated_member_use
+      cacheExtent: 200,
       itemCount: _shopPets.length,
       itemBuilder: (context, index) {
         final pet = _shopPets[index];
@@ -180,7 +184,7 @@ class _PetPageState extends State<PetPage> with SingleTickerProviderStateMixin {
                       const SizedBox(height: 4),
                       Text(
                         '效果: ${pet.effectType} +${(pet.effectValue * 100).toInt()}%',
-                        style: TextStyle(
+                        style: const TextStyle(
                           color: AppTheme.primaryColor,
                           fontSize: 12,
                         ),
@@ -227,7 +231,7 @@ class _PetPageState extends State<PetPage> with SingleTickerProviderStateMixin {
                                 backgroundColor: CurrencyHelper.priceColor(pet.priceCurrency),
                                 padding: const EdgeInsets.symmetric(vertical: 6),
                               ),
-                              child: const Text('领养'),
+                              child: Text('领养'),
                             ),
                           ),
                         ],
@@ -280,14 +284,14 @@ class _PetPageState extends State<PetPage> with SingleTickerProviderStateMixin {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('取消'),
+            child: Text(t('common.cancel')),
           ),
           ElevatedButton(
             onPressed: () async {
               final amount = int.tryParse(controller.text.trim()) ?? 0;
               if (amount <= 0) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('请输入有效的经验值')),
+                  SnackBar(content: Text('请输入有效的经验值')),
                 );
                 return;
               }
@@ -308,7 +312,7 @@ class _PetPageState extends State<PetPage> with SingleTickerProviderStateMixin {
                 }
               }
             },
-            child: const Text('确认喂养'),
+            child: Text('确认喂养'),
           ),
         ],
       ),
@@ -337,7 +341,7 @@ class _PetPageState extends State<PetPage> with SingleTickerProviderStateMixin {
             const SizedBox(height: 8),
             ElevatedButton(
               onPressed: () => _tabController.animateTo(0),
-              child: const Text('去商城领养'),
+              child: Text('去商城领养'),
             ),
           ],
         ),
@@ -346,6 +350,8 @@ class _PetPageState extends State<PetPage> with SingleTickerProviderStateMixin {
 
     return ListView.builder(
       padding: const EdgeInsets.all(12),
+      // ignore: deprecated_member_use
+      cacheExtent: 200,
       itemCount: _myPets.length,
       itemBuilder: (context, index) {
         final pet = _myPets[index];
@@ -420,7 +426,7 @@ class _PetPageState extends State<PetPage> with SingleTickerProviderStateMixin {
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                         backgroundColor: Colors.orange,
                       ),
-                      child: const Text('喂养', style: TextStyle(fontSize: 12)),
+                      child: Text('喂养', style: TextStyle(fontSize: 12)),
                     ),
                   ],
                 ),

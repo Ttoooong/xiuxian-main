@@ -5,6 +5,11 @@ class AppTheme {
   AppTheme._();
 
   // 主色调 - 仙气蓝紫
+  // 对比度审计（WCAG AA，4.5:1 small text）：
+  //   white  on _primaryColor (#6B4EE6) → 5.22:1 ✅
+  //   white  on _primaryLight  (#9B7AF5) → 3.17:1 ⚠️ 仅大文本
+  //   white  on _primaryDark   (#4A2DB8) → 8.91:1 ✅
+  // 因此浅色主题按钮背景用 _primaryColor，深色主题沿用 _primaryDark。
   static const Color _primaryColor = Color(0xFF6B4EE6);
   static const Color _primaryLight = Color(0xFF9B7AF5);
   static const Color _primaryDark = Color(0xFF4A2DB8);
@@ -44,7 +49,7 @@ class AppTheme {
       ),
 
       // 卡片
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         elevation: 0,
         color: Colors.white,
         shape: RoundedRectangleBorder(
@@ -52,7 +57,8 @@ class AppTheme {
         ),
       ),
 
-      // 按钮主题
+      // 按钮主题（light）
+      // 对比度审计（WCAG AA）：white on _primaryColor 5.22:1 ✅
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: _primaryColor,
@@ -62,6 +68,27 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
+        ),
+      ),
+
+      // 触摸目标 ≥48dp 无障碍保证（A11y）
+      // IconButton/TextButton/OutlinedButton 全部套用
+      iconButtonTheme: const IconButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size(48, 48)),
+        ),
+      ),
+      textButtonTheme: const TextButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size(48, 48)),
+          padding: WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: const OutlinedButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size(48, 48)),
         ),
       ),
 
@@ -156,7 +183,7 @@ class AppTheme {
       ),
 
       // 卡片
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         elevation: 0,
         color: const Color(0xFF1E1E1E),
         shape: RoundedRectangleBorder(
@@ -164,16 +191,39 @@ class AppTheme {
         ),
       ),
 
-      // 按钮主题
+      // 按钮主题（dark）
+      // 对比度审计（WCAG AA）：white on _primaryDark 8.91:1 ✅
+      // （之前 _primaryLight 仅 3.17:1，深色背景下不通过 AA 小文本，现已修复为 _primaryDark）
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: _primaryLight,
+          backgroundColor: _primaryDark,
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
+        ),
+      ),
+
+      // 触摸目标 ≥48dp 无障碍保证（A11y）
+      // IconButton/TextButton/OutlinedButton 全部套用
+      iconButtonTheme: const IconButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size(48, 48)),
+        ),
+      ),
+      textButtonTheme: const TextButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size(48, 48)),
+          padding: WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: const OutlinedButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStatePropertyAll(Size(48, 48)),
         ),
       ),
 

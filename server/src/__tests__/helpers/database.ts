@@ -1,4 +1,8 @@
+import path from 'path';
+import fs from 'fs';
 import db, { initDatabaseAsync, saveDatabase } from '../../models/database';
+
+let schemaInitialized = false;
 
 export async function cleanDatabase(): Promise<void> {
   const tables = [
@@ -10,9 +14,6 @@ export async function cleanDatabase(): Promise<void> {
     'checkin_records',
     'breakthrough_tasks',
     'daily_qi_records',
-    'user_meditation_logs',
-    'user_sect_contributions',
-    'sect_applications',
     'sect_members',
     'sects',
     'friendships',
@@ -23,8 +24,6 @@ export async function cleanDatabase(): Promise<void> {
     'pill_effects',
     'user_vip',
     'orders',
-    'feedback',
-    'settings',
     'user_roles',
     'role_permissions',
     'roles',
@@ -35,26 +34,66 @@ export async function cleanDatabase(): Promise<void> {
 
   for (const table of tables) {
     try {
-      db.run(`DELETE FROM ${table}`);
+      await db.run(`DELETE FROM ${table}`);
     } catch (e) {
       // 表可能不存在
     }
   }
 
+  // Re-seed base data (skills, pills, etc.) after cleaning
+  await reseedBaseData();
+
   saveDatabase();
+}
+
+async function reseedBaseData(): Promise<void> {
+  const { initBaseData } = await import('../../models/database');
+  await initBaseData();
 }
 
 export async function initTestDatabase(): Promise<void> {
   await initDatabaseAsync();
+  if (!schemaInitialized) {
+    await applySchema();
+    schemaInitialized = true;
+  }
+  await reseedBaseData();
 }
 
-export function createTestUser(data: {
+async function applySchema(): Promise<void> {
+  const schemaPath = path.resolve(__dirname, '../../../migrations/001_schema.sql');
+  const raw = fs.readFileSync(schemaPath, 'utf-8');
+
+  // Strip out SQL comments (lines starting with --)
+  const cleaned = raw
+    .split('\n')
+    .filter(line => !line.trim().startsWith('--'))
+    .join('\n');
+
+  // Split into individual statements on `;`
+  const statements = cleaned
+    .split(';')
+    .map(s => s.trim())
+    .filter(s => s.length > 0);
+
+  for (const stmt of statements) {
+    try {
+      await db.exec(stmt);
+    } catch (e: any) {
+      if (!e.message.includes('already exists')) {
+        console.error('Schema error:', e.message, '\nStatement:', stmt.substring(0, 200));
+      }
+    }
+  }
+}
+
+export async function createTestUser(data: {
   username?: string;
   nickname?: string;
   phone?: string;
   email?: string;
   password?: string;
-} = {}): any {
+} = {}): Promise<any> {
   const bcrypt = require('bcrypt');
   const { v4: uuidv4 } = require('uuid');
   const now = new Date().toISOString();
@@ -66,15 +105,15 @@ export function createTestUser(data: {
   const email = data.email || `test_${Date.now()}@example.com`;
   const passwordHash = bcrypt.hashSync(data.password || 'password123', 10);
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO users (id, username, nickname, phone, email, password_hash, status, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(id, username, nickname, phone, email, passwordHash, 1, now, now);
 
-  db.prepare(`
+  await db.prepare(`
     INSERT INTO user_cultivation (id, user_id, realm_level, realm_name, total_qi, current_qi, breakthrough_count, tribulation_count, stones, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(uuidv4(), id, 1, '练气期', 0, 0, 0, 0, 100, now, now);
+  `).run(uuidv4(), id, 1, '凡人', 0, 0, 0, 0, 100, now, now);
 
   return { id, username, nickname, phone, email };
 }

@@ -5,8 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/storage/secure_storage.dart';
 import '../../../../core/network/api_client.dart';
-import '../../data/models/user_model.dart';
-import '../../data/repositories/auth_repository_impl.dart';
+import '../../../../core/utils/validators.dart';
+import '../../../../core/widgets/app_snackbar.dart';
+import '../../../../l10n/translations.dart';
 import '../bloc/auth_bloc.dart';
 import '../bloc/auth_event.dart';
 import '../bloc/auth_state.dart';
@@ -128,12 +129,11 @@ class _LoginPageState extends State<LoginPage> {
   Widget _buildHeader() {
     return Column(
       children: [
-        // Logo
         Container(
           width: 80,
           height: 80,
           decoration: BoxDecoration(
-            color: Theme.of(context).primaryColor.withValues(alpha:0.1),
+            color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(20),
           ),
           child: Icon(
@@ -144,7 +144,7 @@ class _LoginPageState extends State<LoginPage> {
         ),
         const SizedBox(height: 24),
         Text(
-          '修仙养生录',
+          t('common.app_name'),
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: Theme.of(context).primaryColor,
@@ -152,7 +152,7 @@ class _LoginPageState extends State<LoginPage> {
         ),
         const SizedBox(height: 8),
         Text(
-          '步数化真气，修行成仙道',
+          t('common.app_tagline'),
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 color: Colors.grey.shade600,
               ),
@@ -164,20 +164,15 @@ class _LoginPageState extends State<LoginPage> {
   Widget _buildPhoneField() {
     return XiuxianTextField(
       controller: _phoneController,
-      labelText: '手机号',
-      hintText: '请输入手机号',
+      labelText: t('auth.phone'),
+      hintText: t('auth.phone_hint'),
       prefixIcon: Icons.phone_android,
       keyboardType: TextInputType.phone,
       maxLength: 11,
       textInputAction: TextInputAction.next,
-      validator: (value) {
-        if (value == null || value.isEmpty) {
-          return '请输入手机号';
-        }
-        if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(value)) {
-          return '请输入正确的手机号';
-        }
-        return null;
+      validator: (v) {
+        final key = Validators.phone()(v);
+        return key == null ? null : t(key);
       },
     );
   }
@@ -185,20 +180,15 @@ class _LoginPageState extends State<LoginPage> {
   Widget _buildPasswordField() {
     return XiuxianTextField(
       controller: _passwordController,
-      labelText: '密码',
-      hintText: '请输入密码',
+      labelText: t('auth.password'),
+      hintText: t('auth.password_hint'),
       prefixIcon: Icons.lock_outline,
       obscureText: true,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _handleLogin(),
-      validator: (value) {
-        if (value == null || value.isEmpty) {
-          return '请输入密码';
-        }
-        if (value.length < 6) {
-          return '密码长度至少6位';
-        }
-        return null;
+      validator: (v) {
+        final key = Validators.password()(v);
+        return key == null ? null : t(key);
       },
     );
   }
@@ -217,11 +207,11 @@ class _LoginPageState extends State<LoginPage> {
                 });
               },
             ),
-            const Text('记住密码'),
+            Text(t('auth.remember_password')),
           ],
         ),
         XiuxianTextButton(
-          text: '忘记密码？',
+          text: t('auth.forgot_password'),
           onPressed: _showResetPasswordDialog,
         ),
       ],
@@ -230,7 +220,7 @@ class _LoginPageState extends State<LoginPage> {
 
   Widget _buildLoginButton(bool isLoading) {
     return XiuxianPrimaryButton(
-      text: '登录',
+      text: t('auth.login'),
       isLoading: isLoading,
       onPressed: _handleLogin,
     );
@@ -240,9 +230,9 @@ class _LoginPageState extends State<LoginPage> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        const Text('还没有账号？'),
+        Text(t('auth.no_account')),
         XiuxianTextButton(
-          text: '立即注册',
+          text: t('auth.register_now'),
           onPressed: _navigateToRegister,
         ),
       ],
@@ -285,7 +275,7 @@ class _LoginPageState extends State<LoginPage> {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
             return AlertDialog(
-              title: const Text('重置密码'),
+              title: Text(t('auth.reset_password')),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -294,9 +284,9 @@ class _LoginPageState extends State<LoginPage> {
                       controller: phoneController,
                       keyboardType: TextInputType.phone,
                       maxLength: 11,
-                      decoration: const InputDecoration(
-                        labelText: '注册手机号',
-                        prefixIcon: Icon(Icons.phone_android),
+                      decoration: InputDecoration(
+                        labelText: t('auth.registered_phone'),
+                        prefixIcon: const Icon(Icons.phone_android),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -307,9 +297,9 @@ class _LoginPageState extends State<LoginPage> {
                             controller: codeController,
                             keyboardType: TextInputType.number,
                             maxLength: 6,
-                            decoration: const InputDecoration(
-                              labelText: '验证码',
-                              prefixIcon: Icon(Icons.sms),
+                            decoration: InputDecoration(
+                              labelText: t('auth.verification_code'),
+                              prefixIcon: const Icon(Icons.sms),
                             ),
                           ),
                         ),
@@ -321,7 +311,8 @@ class _LoginPageState extends State<LoginPage> {
                                   final phone = phoneController.text.trim();
                                   if (!RegExp(r'^1[3-9]\d{9}$').hasMatch(phone)) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('请输入正确的手机号')),
+                                      SnackBar(
+                                          content: Text(t('auth.phone_invalid'))),
                                     );
                                     return;
                                   }
@@ -336,30 +327,38 @@ class _LoginPageState extends State<LoginPage> {
                                         countdown = 60;
                                         isSending = false;
                                       });
-                                      // 倒计时
                                       for (int i = 59; i >= 0; i--) {
-                                        await Future.delayed(const Duration(seconds: 1));
+                                        await Future.delayed(
+                                            const Duration(seconds: 1));
                                         if (!ctx.mounted) break;
                                         setDialogState(() => countdown = i);
                                       }
                                     } else {
                                       setDialogState(() => isSending = false);
                                       if (context.mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(content: Text(resp.data['message'] ?? '发送失败')),
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
+                                          SnackBar(
+                                              content: Text(resp.data['message'] ??
+                                                  t('auth.send_failed'))),
                                         );
                                       }
                                     }
                                   } catch (e) {
                                     setDialogState(() => isSending = false);
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(content: Text('发送失败: $e')),
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                            content: Text(
+                                                '\${t('auth.send_failed')}: \$e'))),
                                       );
                                     }
                                   }
                                 },
-                          child: Text(countdown > 0 ? '${countdown}s' : '获取验证码'),
+                          child: Text(countdown > 0
+                              ? tf('auth.resend_code', {'value': countdown})
+                              : t('auth.send_code')),
                         ),
                       ],
                     ),
@@ -367,18 +366,18 @@ class _LoginPageState extends State<LoginPage> {
                     TextField(
                       controller: newPwController,
                       obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: '新密码',
-                        prefixIcon: Icon(Icons.lock),
+                      decoration: InputDecoration(
+                        labelText: t('auth.new_password'),
+                        prefixIcon: const Icon(Icons.lock),
                       ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
                       controller: confirmPwController,
                       obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: '确认新密码',
-                        prefixIcon: Icon(Icons.lock),
+                      decoration: InputDecoration(
+                        labelText: t('auth.confirm_new_password'),
+                        prefixIcon: const Icon(Icons.lock),
                       ),
                     ),
                   ],
@@ -387,7 +386,7 @@ class _LoginPageState extends State<LoginPage> {
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('取消'),
+                  child: Text(t('common.cancel')),
                 ),
                 ElevatedButton(
                   onPressed: () async {
@@ -398,19 +397,19 @@ class _LoginPageState extends State<LoginPage> {
 
                     if (phone.isEmpty || code.isEmpty || newPw.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('请填写完整')),
+                        SnackBar(content: Text(t('auth.fill_all_fields'))),
                       );
                       return;
                     }
                     if (newPw != confirmPw) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('两次输入的密码不一致')),
+                        SnackBar(content: Text(t('auth.password_not_match'))),
                       );
                       return;
                     }
                     if (newPw.length < 6) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('新密码至少6位')),
+                        SnackBar(content: Text(t('auth.password_min_6'))),
                       );
                       return;
                     }
@@ -428,20 +427,26 @@ class _LoginPageState extends State<LoginPage> {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(resp.data['message'] ?? '操作完成'),
-                            backgroundColor: resp.data['code'] == 0 ? Colors.green : Colors.red,
+                            content: Text(resp.data['message'] ??
+                                t('auth.reset_complete')),
+                            backgroundColor: resp.data['code'] == 0
+                                ? Colors.green
+                                : Colors.red,
                           ),
                         );
                       }
                     } catch (e) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('重置失败: $e'), backgroundColor: Colors.red),
+                          SnackBar(
+                              content:
+                                  Text('\${t('auth.reset_failed')}: \$e'),
+                              backgroundColor: Colors.red),
                         );
                       }
                     }
                   },
-                  child: const Text('重置密码'),
+                  child: Text(t('auth.reset_password')),
                 ),
               ],
             );

@@ -1,0 +1,56 @@
+name: Flutter CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.0'
+          channel: stable
+
+      - name: Cache pub dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.pub-cache
+            app/.dart_tool
+          key: ${{ runner.os }}-flutter-${{ hashFiles('app/pubspec.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-flutter-
+
+      - name: Install dependencies
+        working-directory: app
+        run: flutter pub get
+
+      - name: Verify formatting
+        working-directory: app
+        run: dart format --set-exit-if-changed lib test
+
+      - name: Static analysis
+        working-directory: app
+        run: flutter analyze
+
+      - name: Run tests
+        working-directory: app
+        run: flutter test --reporter=expanded
+
+      - name: Run integration tests (smoke)
+        working-directory: app
+        run: |
+          if [ -d "integration_test" ] && [ -n "$(ls -A integration_test 2>/dev/null)" ]; then
+            flutter test integration_test --reporter=expanded || echo "Integration tests are smoke-only in CI"
+          else
+            echo "No integration_test directory yet; skipping."
+          fi

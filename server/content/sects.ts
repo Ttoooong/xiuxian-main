@@ -1,0 +1,418 @@
+import { SectDef } from './types';
+
+/**
+ * 门派（20+）
+ *
+ * 对标《这就是江湖》的门派体系：少林/武当/唐门/北马帮/天策府/藏剑门等。
+ * 每个门派有独立的攻防/修为加成与 5-8 门专属武学。
+ */
+export const SECT_DEFS: SectDef[] = [
+  {
+    id: 'shaolin',
+    name: '少林寺',
+    name_en: 'Shaolin Temple',
+    description:
+      '禅宗祖庭，以外家横练与金刚伏魔功闻名。门下弟子刚猛有余、机变不足，传授罗汉拳与少室三十六路棍法。',
+    description_en:
+      'The ancestral Zen monastery, famed for external training and the Vajra subduing demon skill. Disciples are fierce but inflexible.',
+    faction_type: 'orthodox',
+    base_attack: 120,
+    base_defense: 130,
+    base_qi_rate: 10,
+    recruit_cost: 500,
+    required_realm: 0,
+    max_members: 60,
+    skill_ids: ['skill_luohan_quan', 'skill_shaolin_wuxia', 'skill_jingang_fumo', 'skill_luohan_lu', 'skill_sheyi_gong'],
+  },
+  {
+    id: 'wudang',
+    name: '武当派',
+    name_en: 'Wudang Sect',
+    description:
+      '道家玄门正宗，讲究清静无为、以柔克刚。太极剑意与纯阳功相辅相成，入门需先静坐三日。',
+    description_en:
+      'The orthodox Daoist gate. Emphasizes yielding softness over force; Taiji sword and Pure Yang skill complement each other.',
+    faction_type: 'orthodox',
+    base_attack: 105,
+    base_defense: 115,
+    base_qi_rate: 15,
+    recruit_cost: 400,
+    required_realm: 0,
+    max_members: 60,
+    skill_ids: ['skill_taiji_jian', 'skill_chunyang_gong', 'skill_taiji_lun', 'skill_wudang_san', 'skill_qinggong_jiaoyin'],
+  },
+  {
+    id: 'tangmen',
+    name: '唐门',
+    name_en: 'Tang Sect',
+    description:
+      '蜀中暗器世家，机关毒药冠绝天下。门下弟子行走江湖如影随形，唐门追魂阵更是让对手闻风丧胆。',
+    description_en:
+      'A Sichuan clan of hidden weapons and poison. Their Soul-Chasing Formation alone makes enemies flee on rumor.',
+    faction_type: 'neutral',
+    base_attack: 135,
+    base_defense: 85,
+    base_qi_rate: 12,
+    recruit_cost: 800,
+    required_realm: 2,
+    max_members: 45,
+    skill_ids: ['skill_tangmen_ansha', 'skill_liuxing_zhua', 'skill_duzhen_san', 'skill_zhuihun_zhen', 'skill_qinggong_buying'],
+  },
+  {
+    id: 'huajianmen',
+    name: '藏剑门',
+    name_en: 'Hidden Sword Sect',
+    description:
+      '西山深处铸剑炼器的隐世宗门，门中只收剑客不收弟子。一柄好剑在藏剑门等同于半条命。',
+    description_en:
+      'A reclusive forging clan deep in the western mountains. They take only swordsmen; a good blade is half a life.',
+    faction_type: 'neutral',
+    base_attack: 145,
+    base_defense: 90,
+    base_qi_rate: 11,
+    recruit_cost: 1000,
+    required_realm: 3,
+    max_members: 40,
+    skill_ids: ['skill_cangjian_sanjian', 'skill_lengjian_shijian', 'skill_wanjian_shizong', 'skill_jianyi_dacheng'],
+  },
+  {
+    id: 'beimabang',
+    name: '北马帮',
+    name_en: 'Northern Caravan',
+    description:
+      '掌控北地马帮的江湖势力，财大气粗。帮中弟子擅马战与刀法，替商队走镖时便是最可靠的护身符。',
+    description_en:
+      'A wealthy northern caravan guild skilled in mounted combat and saber play. Their escorts are the most reliable in the realm.',
+    faction_type: 'sect',
+    base_attack: 125,
+    base_defense: 105,
+    base_qi_rate: 13,
+    recruit_cost: 600,
+    required_realm: 1,
+    max_members: 80,
+    skill_ids: ['skill_mabang_shan', 'skill_biaoke_shandun', 'skill_jianghu_qiji', 'skill_fengsanjiao'],
+  },
+  {
+    id: 'tancefu',
+    name: '天策府',
+    name_en: 'Heavenly Strategy Hall',
+    description:
+      '朝廷鹰犬，替天巡狩。府中有专门的武学考核，落选者只能做外门执役，纪律森严令行禁止。',
+    description_en:
+      'The imperial hounds who patrol for the throne. Their martial examinations are ruthless; failures become mere servants.',
+    faction_type: 'royal',
+    base_attack: 130,
+    base_defense: 125,
+    base_qi_rate: 12,
+    recruit_cost: 1200,
+    required_realm: 4,
+    max_members: 50,
+    skill_ids: ['skill_tance_tiequan', 'skill_tance_buzhen', 'skill_jinchong_shou', 'skill_tancezhang', 'skill_saobing'],
+  },
+  {
+    id: 'huazhong_xianpao',
+    name: '关中剑派',
+    name_en: 'Guanzhong Sword School',
+    description:
+      '关中老牌剑派，祖上随军征战 tempered 出整套军旅剑术。剑法朴实无华，却招招致命。',
+    description_en:
+      'A veteran sword school of Guanzhong. Their martial lineage born on campaign fields — plain moves, deadly results.',
+    faction_type: 'orthodox',
+    base_attack: 130,
+    base_defense: 110,
+    base_qi_rate: 11,
+    recruit_cost: 700,
+    required_realm: 2,
+    max_members: 55,
+    skill_ids: ['skill_guanzhong_jian', 'skill_shanmen_shan', 'skill_junlv_shuangdao', 'skill_qinggong_yabu'],
+  },
+  {
+    id: 'xuanyuan_shijia',
+    name: '轩辕世家',
+    name_en: 'Xuanyuan Clan',
+    description:
+      '传承千年的武林世家，轩辕剑六式名动天下。族中子弟自幼习武，血脉里便刻着剑意。',
+    description_en:
+      'A thousand-year martial clan whose six Xuanyuan sword forms are famous across the realm. Sword intent runs in their blood.',
+    faction_type: 'sect',
+    base_attack: 140,
+    base_defense: 115,
+    base_qi_rate: 12,
+    recruit_cost: 1500,
+    required_realm: 5,
+    max_members: 45,
+    skill_ids: ['skill_xuanyuan_jian', 'skill_xuanyuan_liu', 'skill_jiuzhuan_shou', 'skill_shiliang_pa'],
+  },
+  {
+    id: 'gaibang',
+    name: '丐帮',
+    name_en: 'Beggar Sect',
+    description:
+      '天下第一大帮，人数最多、行踪最广。降龙十八掌威震江湖，棍棒与打狗棒法是入门必修。',
+    description_en:
+      'The largest gang in the realm. Eighteen Dragon-Subduing Palms shake the martial world; staff play is their foundation.',
+    faction_type: 'sect',
+    base_attack: 135,
+    base_defense: 105,
+    base_qi_rate: 14,
+    recruit_cost: 300,
+    required_realm: 0,
+    max_members: 120,
+    skill_ids: ['skill_xianglong_shibazhang', 'skill_dagou_bangfa', 'skill_luohan_gun', 'skill_qiankun_bu'],
+  },
+  {
+    id: 'hefeng_pai',
+    name: '和风派',
+    name_en: 'Harmonic Wind School',
+    description:
+      '江南水乡的温柔门派，讲究以和为贵。轻功冠绝南武林，门中多才女，琴棋书画亦能成为杀招。',
+    description_en:
+      'A gentle school of Jiangnan, valuing harmony above all. Their lightness skills lead the southern martial world.',
+    faction_type: 'neutral',
+    base_attack: 100,
+    base_defense: 105,
+    base_qi_rate: 16,
+    recruit_cost: 500,
+    required_realm: 1,
+    max_members: 60,
+    skill_ids: ['skill_hanyue_quan', 'skill_liuyun_shan', 'skill_qinggong_liuyun', 'skill_guqin_shan'],
+  },
+  {
+    id: 'chushanmen',
+    name: '楚山门',
+    name_en: 'Chu Mountain Gate',
+    description:
+      '楚地群山中的剑修门派，采药为生。门中剑冢埋着历代掌门佩剑，弟子以剑入道。',
+    description_en:
+      'A sword cultivation gate in the Chu mountains, sustained by herb gathering. Their sword mound buries every past leader blade.',
+    faction_type: 'neutral',
+    base_attack: 132,
+    base_defense: 100,
+    base_qi_rate: 11,
+    recruit_cost: 700,
+    required_realm: 2,
+    max_members: 50,
+    skill_ids: ['skill_chushan_jian', 'skill_yujian_zhenshang', 'skill_caoyao_bu', 'skill_shanxi_quan'],
+  },
+  {
+    id: 'mingjianzhai',
+    name: '明剑斋',
+    name_en: 'Bright Blade Studio',
+    description:
+      '正道中立的剑法修习之所，只收心性纯良之人。斋中规矩：不问江湖恩怨，只论剑道高低。',
+    description_en:
+      'A neutral sword studio that accepts only pure-hearted disciples. Their rule: judge swordsmanship, not feuds.',
+    faction_type: 'orthodox',
+    base_attack: 128,
+    base_defense: 112,
+    base_qi_rate: 13,
+    recruit_cost: 900,
+    required_realm: 3,
+    max_members: 50,
+    skill_ids: ['skill_mingjian_shu', 'skill_huashan_shan', 'skill_qingfeng_jian', 'skill_jingzhu_gong'],
+  },
+  {
+    id: 'wanfaimen',
+    name: '万法门',
+    name_en: 'Ten Thousand Arts Gate',
+    description:
+      '兼收并蓄的杂学门派，刀枪剑棍拳腿暗器样样涉猎。门中藏有历代掌门的手札残卷。',
+    description_en:
+      'An eclectic gate mastering every art. Their vault holds the fragmentary notes of every past leader.',
+    faction_type: 'neutral',
+    base_attack: 118,
+    base_defense: 108,
+    base_qi_rate: 14,
+    recruit_cost: 650,
+    required_realm: 1,
+    max_members: 70,
+    skill_ids: ['skill_wanfa_luoyi', 'skill_baguazhang', 'skill_san_quan', 'skill_liuhe_pu'],
+  },
+  {
+    id: 'xuedao',
+    name: '雪刀门',
+    name_en: 'Snow Blade Sect',
+    description:
+      '北地雪山之巅的冷峻门派，掌门一柄雪刃饮过千人血。门下弟子性情孤僻，出手不留余地。',
+    description_en:
+      'A severe sect atop the northern snow peaks. Their leader’s blade has drunk a thousand lives; disciples strike without mercy.',
+    faction_type: 'unorthodox',
+    base_attack: 142,
+    base_defense: 92,
+    base_qi_rate: 10,
+    recruit_cost: 1000,
+    required_realm: 4,
+    max_members: 40,
+    skill_ids: ['skill_xuedao_liu', 'skill_bingxin_jue', 'skill_hanshan_gong', 'skill_xueying_bu'],
+  },
+  {
+    id: 'lingjiao',
+    name: '灵鹫宫',
+    name_en: 'Spirit Vulture Palace',
+    description:
+      '西域魔教总坛，以毒功与幻术闻名。宫规森严，叛徒的下场只有一种——生不如死。',
+    description_en:
+      'The Western demon cult headquarters, famed for poison and illusion. Its rules are absolute; betrayal is fatal.',
+    faction_type: 'unorthodox',
+    base_attack: 148,
+    base_defense: 88,
+    base_qi_rate: 12,
+    recruit_cost: 2000,
+    required_realm: 6,
+    max_members: 40,
+    skill_ids: ['skill_lingjiao_shandu', 'skill_wanmo_gong', 'skill_jiangshi', 'skill_guizheng'],
+  },
+  {
+    id: 'zhongshan_jianke',
+    name: '中原剑客',
+    name_en: 'Central Plains Swordsmen',
+    description:
+      '散落中原的游侠结成、松散而顽强的剑客联盟。没有门规，只有「剑在人在」的执念。',
+    description_en:
+      'A loose alliance of wandering swordsmen. No formal rules — only the creed that the blade and its bearer stand together.',
+    faction_type: 'neutral',
+    base_attack: 125,
+    base_defense: 100,
+    base_qi_rate: 15,
+    recruit_cost: 200,
+    required_realm: 0,
+    max_members: 90,
+    skill_ids: ['skill_zhongyuan_sanjian', 'skill_liuyun_qinggong', 'skill_qingsi_shu', 'skill_jiuyi_zhi'],
+  },
+  {
+    id: 'qingming_jiao',
+    name: '青冥教',
+    name_en: 'Azure Sky Cult',
+    description:
+      '江南漕运沿线兴起的教派，来路复杂却纪律严明。教中「青冥九式」以快打快，讲究一击脱离。',
+    description_en:
+      'A cult rising along the Jiangnan grain routes. Complex origins, strict discipline, and a hit-and-run martial art.',
+    faction_type: 'unorthodox',
+    base_attack: 136,
+    base_defense: 95,
+    base_qi_rate: 13,
+    recruit_cost: 1300,
+    required_realm: 4,
+    max_members: 45,
+    skill_ids: ['skill_qingming_jiushi', 'skill_fengmen_zanyue', 'skill_kuaidun', 'skill_luoyin_gong'],
+  },
+  {
+    id: 'taixuan_dao',
+    name: '太玄道观',
+    name_en: 'Grand Mystery Daoist Temple',
+    description:
+      '终南山隐世的道观，传承上古御气之术。观中只收有缘人，擅长的却是最上乘的轻身与内息。',
+    description_en:
+      'A secluded temple on Mount Zhongnan preserving ancient breath-control arts. It accepts only the fated.',
+    faction_type: 'orthodox',
+    base_attack: 95,
+    base_defense: 118,
+    base_qi_rate: 19,
+    recruit_cost: 1100,
+    required_realm: 3,
+    max_members: 35,
+    skill_ids: ['skill_taixuan_yuqi', 'skill_waishi_shu', 'skill_qinggong_danmai', 'skill_yinyang_gong'],
+  },
+  {
+    id: 'jinyi_lan',
+    name: '锦衣卫',
+    name_en: 'Brocade Guard',
+    description:
+      '皇帝直辖的鹰犬爪牙，武功只效忠于龙椅。行动狠辣高效，一击不中便撤，绝不恋战。',
+    description_en:
+      'The emperor’s personal hounds. Their martial arts serve only the throne: strike once, then vanish.',
+    faction_type: 'royal',
+    base_attack: 138,
+    base_defense: 120,
+    base_qi_rate: 12,
+    recruit_cost: 2500,
+    required_realm: 7,
+    max_members: 35,
+    skill_ids: ['skill_jinyi_buyi', 'skill_anshe_yinshou', 'skill_jinyi_shan', 'skill_feizhi'],
+  },
+  {
+    id: 'tangshan_yinsi',
+    name: '唐僧密宗',
+    name_en: 'Tangseng Esoteric Sect',
+    description:
+      '来自西域的密宗传承，兼修佛法与武学。护法武技威猛绝伦，行事却以慈悲为怀。',
+    description_en:
+      'An esoteric sect from the Western Regions blending Buddhism with martial arts — ferocious guardian arts guided by mercy.',
+    faction_type: 'orthodox',
+    base_attack: 138,
+    base_defense: 130,
+    base_qi_rate: 11,
+    recruit_cost: 1800,
+    required_realm: 5,
+    max_members: 40,
+    skill_ids: ['skill_mizong_wufa', 'skill_jingang_biao', 'skill_liuli_fahuo', 'skill_buding_zhou'],
+  },
+  {
+    id: 'xingxiu_dao',
+    name: '星宿道',
+    name_en: 'Astral Dao',
+    description:
+      '以星象推演武学变化的隐逸道门。门中弟子能借星辰之力短时爆发，但代价是消耗自身寿元。',
+    description_en:
+      'A hermetic Daoist path that derives martial changes from the stars. Blazing power costs years of life.',
+    faction_type: 'neutral',
+    base_attack: 133,
+    base_defense: 108,
+    base_qi_rate: 17,
+    recruit_cost: 1600,
+    required_realm: 5,
+    max_members: 38,
+    skill_ids: ['skill_xingxiu_bafa', 'skill_xingli_gong', 'skill_zhouyue_shu', 'skill_qinggong_xingchen'],
+  },
+  {
+    id: 'wanquan_zhai',
+    name: '万泉斋',
+    name_en: 'Myriad Springs Studio',
+    description:
+      '医药世家出身的武学门派，医毒双修。门中弟子行走江湖常救人，也常杀人，看他心情。',
+    description_en:
+      'A martial house founded by physicians, skilled in both medicine and poison. They save and kill as they please.',
+    faction_type: 'neutral',
+    base_attack: 118,
+    base_defense: 112,
+    base_qi_rate: 14,
+    recruit_cost: 950,
+    required_realm: 3,
+    max_members: 50,
+    skill_ids: ['skill_wanquan_yidu', 'skill_jinchuang_shushe', 'skill_liuxue_wuxing', 'skill_gaoyi_qigong'],
+  },
+  {
+    id: 'mengshi_jia',
+    name: '孟氏刀法',
+    name_en: 'Meng Family Sabers',
+    description:
+      '世代相传的刀法世家，十八路孟家刀威震北疆。传嫡不传庶，家规森严到近乎无情。',
+    description_en:
+      'A saber lineage where the eighteen Meng forms are feared in the north. Strict inheritance, merciless rules.',
+    faction_type: 'sect',
+    base_attack: 137,
+    base_defense: 103,
+    base_qi_rate: 12,
+    recruit_cost: 1200,
+    required_realm: 4,
+    max_members: 45,
+    skill_ids: ['skill_mengshi_badalu', 'skill_mengshi_dao', 'skill_beijiang_shan', 'skill_lieyan'],
+  },
+  {
+    id: 'tianji_ge',
+    name: '天机阁',
+    name_en: 'Celestial Mechanism Pavilion',
+    description:
+      '机关消息术与奇门遁甲的集大成者。门中不传拳脚，只传「杀人于无形」的巧思。',
+    description_en:
+      'Masters of mechanisms and qimen arts. They teach no fists — only the craft of killing unseen.',
+    faction_type: 'neutral',
+    base_attack: 122,
+    base_defense: 118,
+    base_qi_rate: 16,
+    recruit_cost: 1700,
+    required_realm: 6,
+    max_members: 35,
+    skill_ids: ['skill_tianji_gouxie', 'skill_qimen_dun', 'skill_lianhuan_zhen', 'skill_tianji_yinsuo'],
+  },
+];

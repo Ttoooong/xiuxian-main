@@ -668,3 +668,218 @@ CREATE INDEX idx_messages_client_msg_id ON messages(client_msg_id);
 CREATE INDEX idx_messages_reply_to ON messages(reply_to_message_id);
 CREATE INDEX idx_messages_recalled ON messages(recalled_at);
 CREATE INDEX idx_sect_announcements_sect ON sect_announcements(sect_id, created_at DESC);
+-- ============================================================
+-- 内容包 / 放置武侠层（Plan: 修仙养生录 → 《这就是江湖》化）
+-- 只新增表，不修改既有表结构。全部 CREATE TABLE IF NOT EXISTS，幂等。
+-- ============================================================
+
+-- 内容包版本标记：驱动启动时的增量同步（避免 seed-once 陷阱）
+CREATE TABLE IF NOT EXISTS content_pack_versions (
+    id VARCHAR(36) PRIMARY KEY,
+    pack VARCHAR(64) NOT NULL,
+    version VARCHAR(32) NOT NULL,
+    item_count INT DEFAULT 0,
+    applied_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_pack_version (pack, version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 门派模板（20+）：玩家创建的 sects 表保持不变，本表是静态配置
+CREATE TABLE IF NOT EXISTS game_sects (
+    id VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    name_en VARCHAR(100),
+    description TEXT,
+    description_en TEXT,
+    emblem VARCHAR(160),
+    faction_type VARCHAR(32) NOT NULL DEFAULT 'orthodox',
+    base_attack INT DEFAULT 100,
+    base_defense INT DEFAULT 100,
+    base_qi_rate INT DEFAULT 10,
+    recruit_cost INT DEFAULT 0,
+    required_realm INT DEFAULT 0,
+    max_members INT DEFAULT 50,
+    skill_ids JSON,
+    sort_order INT DEFAULT 0,
+    UNIQUE KEY uk_sect_name (name),
+    KEY idx_sect_sort (sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 武学（含秘籍本体）：与既有 skills 表并存，服务于武侠玩法
+CREATE TABLE IF NOT EXISTS game_skills (
+    id VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    name_en VARCHAR(100),
+    description TEXT,
+    description_en TEXT,
+    type VARCHAR(32) NOT NULL,
+    effect_type VARCHAR(32) NOT NULL,
+    effect_value DOUBLE NOT NULL DEFAULT 0,
+    level_cost INT DEFAULT 100,
+    max_level INT DEFAULT 20,
+    required_realm INT DEFAULT 0,
+    required_sect VARCHAR(64),
+    rarity VARCHAR(16) DEFAULT 'common',
+    icon_path VARCHAR(160),
+    skill_json JSON,
+    is_vip_only INT DEFAULT 0,
+    sort_order INT DEFAULT 0,
+    KEY idx_skill_type (type),
+    KEY idx_skill_sect (required_sect),
+    KEY idx_skill_sort (sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 秘籍（可学习/可升级的武学）
+CREATE TABLE IF NOT EXISTS game_manuals (
+    id VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    name_en VARCHAR(100),
+    description TEXT,
+    description_en TEXT,
+    skill_id VARCHAR(64) NOT NULL,
+    drop_from VARCHAR(64),
+    rarity VARCHAR(16) DEFAULT 'common',
+    price INT DEFAULT 0,
+    price_currency VARCHAR(10) DEFAULT 'copper',
+    required_realm INT DEFAULT 0,
+    icon_path VARCHAR(160),
+    sort_order INT DEFAULT 0,
+    KEY idx_manual_skill (skill_id),
+    KEY idx_manual_sort (sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 地图
+CREATE TABLE IF NOT EXISTS game_maps (
+    id VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    name_en VARCHAR(100),
+    description TEXT,
+    description_en TEXT,
+    background VARCHAR(160),
+    required_realm INT DEFAULT 0,
+    sort_order INT DEFAULT 0,
+    KEY idx_map_sort (sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 副本
+CREATE TABLE IF NOT EXISTS game_dungeons (
+    id VARCHAR(64) PRIMARY KEY,
+    map_id VARCHAR(64) NOT NULL,
+    name VARCHAR(100) NOT NULL,
+    name_en VARCHAR(100),
+    description TEXT,
+    description_en TEXT,
+    required_realm INT DEFAULT 0,
+    recommended_power INT DEFAULT 0,
+    base_qi_reward INT DEFAULT 100,
+    base_exp_reward INT DEFAULT 100,
+    base_silver INT DEFAULT 50,
+    duration_seconds INT DEFAULT 300,
+    max_daily_runs INT DEFAULT 10,
+    difficulty INT DEFAULT 1,
+    drop_json JSON,
+    monster_json JSON,
+    sort_order INT DEFAULT 0,
+    KEY idx_dungeon_map (map_id),
+    KEY idx_dungeon_sort (sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 主线章节（60 章）
+CREATE TABLE IF NOT EXISTS game_chapters (
+    id VARCHAR(64) PRIMARY KEY,
+    chapter_no INT NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    title_en VARCHAR(120),
+    summary TEXT,
+    summary_en TEXT,
+    required_realm INT DEFAULT 0,
+    sort_order INT DEFAULT 0,
+    UNIQUE KEY uk_chapter_no (chapter_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 剧情节点树
+CREATE TABLE IF NOT EXISTS game_stories (
+    id VARCHAR(64) PRIMARY KEY,
+    chapter_id VARCHAR(64) NOT NULL,
+    node_no INT NOT NULL,
+    title VARCHAR(120),
+    title_en VARCHAR(120),
+    content MEDIUMTEXT NOT NULL,
+    content_en MEDIUMTEXT,
+    options_json JSON,
+    is_boss INT DEFAULT 0,
+    UNIQUE KEY uk_chapter_node (chapter_id, node_no),
+    KEY idx_story_chapter (chapter_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 奇遇事件
+CREATE TABLE IF NOT EXISTS game_encounters (
+    id VARCHAR(64) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    name_en VARCHAR(100),
+    description TEXT,
+    description_en TEXT,
+    condition_json JSON,
+    weight INT DEFAULT 10,
+    options_json JSON,
+    reward_json JSON,
+    is_unique INT DEFAULT 0,
+    sort_order INT DEFAULT 0,
+    KEY idx_encounter_sort (sort_order)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 玩家挂机状态（放置核心）：修为/战力为分离资源与派生值
+CREATE TABLE IF NOT EXISTS user_idle_state (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL UNIQUE,
+    cultivation_exp DECIMAL(20,2) DEFAULT 0,
+    power INT DEFAULT 0,
+    attack INT DEFAULT 0,
+    defense INT DEFAULT 0,
+    hp INT DEFAULT 100,
+    qi_rate INT DEFAULT 10,
+    current_map VARCHAR(64),
+    current_dungeon VARCHAR(64),
+    idle_started_at DATETIME,
+    last_settled_at DATETIME,
+    pending_dungeon_ends_at DATETIME,
+    offline_hours_capped INT DEFAULT 12,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 每日副本次数
+CREATE TABLE IF NOT EXISTS user_dungeon_runs (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL,
+    dungeon_id VARCHAR(64) NOT NULL,
+    run_date DATE NOT NULL,
+    runs_used INT DEFAULT 0,
+    cleared_count INT DEFAULT 0,
+    last_cleared_at DATETIME,
+    UNIQUE KEY uk_user_dungeon_day (user_id, dungeon_id, run_date),
+    KEY idx_run_user_date (user_id, run_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- 剧情进度
+CREATE TABLE IF NOT EXISTS user_story_progress (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL,
+    chapter_id VARCHAR(64) NOT NULL,
+    node_id VARCHAR(64) NOT NULL,
+    status VARCHAR(16) DEFAULT 'active',
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uk_user_story (user_id, chapter_id, node_id),
+    KEY idx_story_progress_user (user_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE INDEX idx_game_sects_sort ON game_sects(sort_order);
+CREATE INDEX idx_game_skills_sort ON game_skills(sort_order);
+CREATE INDEX idx_game_skills_type_sort ON game_skills(type, sort_order);
+CREATE INDEX idx_game_manuals_sort ON game_manuals(sort_order);
+CREATE INDEX idx_game_maps_sort ON game_maps(sort_order);
+CREATE INDEX idx_game_dungeons_sort ON game_dungeons(sort_order);
+CREATE INDEX idx_game_chapters_sort ON game_chapters(sort_order);
+CREATE INDEX idx_game_encounters_sort ON game_encounters(sort_order);
+CREATE INDEX idx_user_idle_state_user ON user_idle_state(user_id);
+CREATE INDEX idx_user_dungeon_runs_user_date ON user_dungeon_runs(user_id, run_date);

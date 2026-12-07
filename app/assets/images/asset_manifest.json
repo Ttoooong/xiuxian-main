@@ -1,0 +1,46 @@
+{
+  "size": 256,
+  "categories": {
+    "skills": {
+      "jiuyang_shengong": [],
+      "lingbo_weibu": [],
+      "tiebu_shan": [],
+      "tuna_gong": [],
+      "xiaozhoutian": [],
+      "yufeng_jue": []
+    },
+    "pills": {
+      "anshen_dan": [],
+      "huxin_dan": [],
+      "jingli_dan": [],
+      "juqi_dan": [],
+      "pojing_dan": []
+    },
+    "artifacts": {
+      "biyu_zhuo": [],
+      "kunxian_sheng": [],
+      "lihuo_shan": [],
+      "qingfeng_jian": [],
+      "taiji_tu": [],
+      "xuanbing_jia": []
+    },
+    "herbs": {
+      "binglian": [],
+      "jiuye_lian": [],
+      "leiji_mu": [],
+      "lingcao": [],
+      "lingzhi": [],
+      "renshen": [],
+      "wannian_yusui": [],
+      "zhuguo": []
+    },
+    "pets": {
+      "baihe": [],
+      "jiuwei_linghu": [],
+      "linghu": [],
+      "lingtu": [],
+      "qinglong": [],
+      "qingniao": []
+    }
+  }
+}

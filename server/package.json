@@ -18,7 +18,9 @@
     "backup:prune": "ts-node scripts/backup.ts prune 30",
     "backup:check": "ts-node scripts/backup.ts check",
     "backup:restore:test": "bash scripts/restore-test.sh",
-    "backup:encrypt": "ts-node scripts/backup.ts encrypt"
+    "backup:encrypt": "ts-node scripts/backup.ts encrypt",
+    "build:content": "ts-node scripts/build-content.ts",
+    "build:content:watch": "ts-node scripts/build-content.ts --watch"
   },
   "keywords": [
     "health",

@@ -17,6 +17,7 @@ import { loginAttemptRepository } from './models/login-attempt.repository';
 import { notificationRepository } from './models/notification.repository';
 import { rbacRepository } from './models/rbac.repository';
 import { leaderboardService } from './services/leaderboard.service';
+import { contentSeeder } from './services/content.seeder';
 import { apiRateLimiter } from './middleware/rate-limiter';
 import { csrfProtection, setCsrfCookie } from './middleware/csrf.middleware';
 import { logger } from './utils/logger';
@@ -33,6 +34,9 @@ export async function createApp(): Promise<Express> {
   await runMigrations();
   await initBaseData();
   await rbacRepository.initDefaultRoles();
+
+  // 同步游戏内容包（门派/武学/秘籍/地图/副本/剧情/奇遇）
+  await contentSeeder.syncAll();
 
   // 加载敏感词库并开启热更新监听
   sensitiveWordFilter.initialize();

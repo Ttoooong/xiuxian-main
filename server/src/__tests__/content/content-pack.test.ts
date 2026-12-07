@@ -1,6 +1,7 @@
 import '../setup';
 import { SECT_DEFS } from '../../../content/sects';
-import { SKILL_DEFS, skillLevelTable } from '../../../content/skills';
+import { skillLevelTable } from '../../../content/skills';
+import { ALL_SKILL_DEFS } from '../../../content/skills_expansion';
 import { ALL_MANUAL_DEFS } from '../../../content/manuals';
 import { MAP_DEFS, DUNGEON_DEFS } from '../../../content/maps';
 import { CHAPTER_DEFS, STORY_DEFS } from '../../../content/chapters';
@@ -12,7 +13,7 @@ describe('内容包', () => {
   describe('ID 规范', () => {
     const groups: Array<[string, Array<{ id: string }>]> = [
       ['门派', SECT_DEFS],
-      ['武学', SKILL_DEFS],
+      ['武学', ALL_SKILL_DEFS],
       ['秘籍', ALL_MANUAL_DEFS],
       ['地图', MAP_DEFS],
       ['副本', DUNGEON_DEFS],
@@ -34,7 +35,7 @@ describe('内容包', () => {
 
   describe('交叉引用', () => {
     it('门派引用的武学都应存在', () => {
-      const skillIds = new Set(SKILL_DEFS.map((s) => s.id));
+      const skillIds = new Set(ALL_SKILL_DEFS.map((s) => s.id));
       const missing = SECT_DEFS.flatMap((sect) =>
         sect.skill_ids.filter((sid) => !skillIds.has(sid)).map((sid) => `${sect.id} -> ${sid}`),
       );
@@ -43,14 +44,14 @@ describe('内容包', () => {
 
     it('武学归属的门派都应存在', () => {
       const sectIds = new Set(SECT_DEFS.map((s) => s.id));
-      const missing = SKILL_DEFS.filter(
+      const missing = ALL_SKILL_DEFS.filter(
         (s) => s.required_sect && !sectIds.has(s.required_sect),
       ).map((s) => s.id);
       expect(missing).toEqual([]);
     });
 
     it('秘籍指向的武学都应存在', () => {
-      const skillIds = new Set(SKILL_DEFS.map((s) => s.id));
+      const skillIds = new Set(ALL_SKILL_DEFS.map((s) => s.id));
       const missing = ALL_MANUAL_DEFS.filter((m) => !skillIds.has(m.skill_id)).map((m) => m.id);
       expect(missing).toEqual([]);
     });
@@ -71,7 +72,7 @@ describe('内容包', () => {
   describe('规模', () => {
     it('应满足内容海规模要求', () => {
       expect(SECT_DEFS.length).toBeGreaterThanOrEqual(20);
-      expect(SKILL_DEFS.length).toBeGreaterThanOrEqual(100);
+      expect(ALL_SKILL_DEFS.length).toBeGreaterThanOrEqual(200);
       expect(ALL_MANUAL_DEFS.length).toBeGreaterThanOrEqual(100);
       expect(MAP_DEFS.length).toBeGreaterThanOrEqual(5);
       expect(DUNGEON_DEFS.length).toBeGreaterThanOrEqual(10);
@@ -116,7 +117,7 @@ describe('内容包', () => {
 
   describe('数值合理性', () => {
     it('武学的效果值与升级消耗应为正数', () => {
-      for (const skill of SKILL_DEFS) {
+      for (const skill of ALL_SKILL_DEFS) {
         expect(skill.effect_value).toBeGreaterThan(0);
         expect(skill.level_cost).toBeGreaterThan(0);
         expect(skill.max_level).toBeGreaterThan(0);

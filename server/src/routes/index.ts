@@ -33,6 +33,7 @@ import devRoutes from './dev.routes';
 import analyticsRoutes from './analytics.routes';
 import uploadRoutes from './upload.routes';
 import idleRoutes from './idle.routes';
+import codexRoutes from './codex.routes';
 
 const router = Router();
 
@@ -76,6 +77,7 @@ router.get('/', (req, res) => {
       upload: '/upload/:kind',
       // 放置武侠（这就是江湖）
       jianghu: '/jianghu',
+      codex: '/codex',
     },
   });
 });
@@ -131,5 +133,6 @@ router.use('/dev', devRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/upload', uploadRoutes);
 router.use('/jianghu', idleRoutes);
+router.use('/codex', codexRoutes);
 
 export default router;

@@ -14,6 +14,7 @@ import '../../features/realm/presentation/pages/realm_page.dart';
 import '../../features/pill/presentation/pages/pill_page.dart';
 import '../../features/skill/presentation/pages/skill_page.dart';
 import '../../features/jianghu/presentation/pages/jianghu_page.dart';
+import '../../features/codex/presentation/pages/codex_page.dart';
 import '../../features/chat/presentation/pages/chat_page.dart';
 import '../../features/achievement/presentation/pages/achievement_page.dart';
 import '../../features/notification/presentation/pages/notification_page.dart';
@@ -155,6 +156,10 @@ GoRouter createRouter(AuthBloc authBloc) {
       GoRoute(
         path: '/jianghu',
         builder: (context, state) => const JianghuPage(),
+      ),
+      GoRoute(
+        path: '/codex',
+        builder: (context, state) => const CodexPage(),
       ),
       GoRoute(
         path: '/chat',

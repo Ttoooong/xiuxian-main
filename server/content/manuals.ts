@@ -1,8 +1,8 @@
 import { ManualDef } from './types';
-import { SKILL_DEFS } from './skills';
+import { ALL_SKILL_DEFS } from './skills_expansion';
 
 /**
- * 108 秘籍
+ * 秘籍（与武学 1:1 + 2 本组合秘籍）
  *
  * 每本秘籍指向一本武学（skill_id）。来源有三种：
  *   1. 副本掉落（drop_from）
@@ -65,7 +65,7 @@ function priceFor(rarity: string, index: number): { price: number; currency: 'co
   return { price: Math.max(5, price), currency: spec.currency };
 }
 
-export const MANUAL_DEFS: ManualDef[] = SKILL_DEFS.map((skill, index) => {
+export const MANUAL_DEFS: ManualDef[] = ALL_SKILL_DEFS.map((skill, index) => {
   const rarity = skill.rarity;
   // 约 1/3 的秘籍绑定副本掉落
   const hasDrop = index % 3 === 0;
@@ -94,24 +94,24 @@ const COMBO_MANUALS: ManualDef[] = [
     name: '万法总仪',
     description: '记载少林、武当、丐帮三派入门功夫的合集。虽不精深，却胜在广博，'
       + '适合初入江湖、尚未选定门派的弟子。',
-    skill_id: SKILL_DEFS[0].id,
+    skill_id: ALL_SKILL_DEFS[0].id,
     rarity: 'fine',
     price: 300,
     price_currency: 'silver',
     required_realm: 0,
-    icon_path: SKILL_DEFS[0].icon_path,
+    icon_path: ALL_SKILL_DEFS[0].icon_path,
   },
   {
     id: 'man_jiuzhuan_dafa',
     name: '九转玄功录',
     description: '海外仙山流传的总纲残卷，据称练至九转可脱胎换骨。'
       + '内附数门上乘内功心法，寻常人难以企及。',
-    skill_id: SKILL_DEFS[SKILL_DEFS.length - 1].id,
+    skill_id: ALL_SKILL_DEFS[ALL_SKILL_DEFS.length - 1].id,
     rarity: 'legend',
     price: 200,
     price_currency: 'gold',
     required_realm: 7,
-    icon_path: SKILL_DEFS[SKILL_DEFS.length - 1].icon_path,
+    icon_path: ALL_SKILL_DEFS[ALL_SKILL_DEFS.length - 1].icon_path,
   },
 ];
 

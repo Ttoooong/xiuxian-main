@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:get_it/get_it.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/visual/visual.dart';
@@ -71,6 +72,13 @@ class _JianghuPageState extends State<JianghuPage>
             child: Scaffold(
               appBar: AppBar(
                 title: Text(t('jianghu.title')),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.menu_book),
+                    tooltip: t('codex.title'),
+                    onPressed: () => context.push('/codex'),
+                  ),
+                ],
                 bottom: TabBar(
                   controller: _tabController,
                   tabs: const [

@@ -13,7 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 import { SECT_DEFS } from '../content/sects';
-import { SKILL_DEFS } from '../content/skills';
+import { ALL_SKILL_DEFS } from '../content/skills_expansion';
 import { MANUAL_DEFS, ALL_MANUAL_DEFS } from '../content/manuals';
 import { MAP_DEFS, DUNGEON_DEFS } from '../content/maps';
 import { CHAPTER_DEFS, STORY_DEFS, CHAPTER_MANUAL_REWARDS } from '../content/chapters';
@@ -188,7 +188,7 @@ function buildPack(): ContentPack {
     version: '',
     generatedAt: new Date().toISOString(),
     sects: SECT_DEFS,
-    skills: SKILL_DEFS,
+    skills: ALL_SKILL_DEFS,
     manuals: ALL_MANUAL_DEFS,
     maps: MAP_DEFS,
     dungeons: DUNGEON_DEFS,

@@ -46,6 +46,8 @@ import '../../features/vip/presentation/bloc/vip_bloc.dart';
 import '../../features/push/data/services/push_api_service.dart';
 import '../../features/jianghu/data/services/jianghu_api_service.dart';
 import '../../features/jianghu/presentation/bloc/jianghu_bloc.dart';
+import '../../features/codex/data/services/codex_api_service.dart';
+import '../../features/codex/presentation/bloc/codex_bloc.dart';
 
 /// 全局服务定位器
 final getIt = GetIt.instance;
@@ -70,6 +72,7 @@ Future<void> configureDependencies() async {
   _registerSkillModule();
   _registerRealmModule();
   _registerJianghuModule();
+  _registerCodexModule();
   _registerPillModule();
   _registerAchievementModule();
   _registerNotificationModule();
@@ -235,6 +238,17 @@ void _registerJianghuModule() {
 
   getIt.registerFactory<JianghuBloc>(
     () => JianghuBloc(apiService: getIt<JianghuApiService>()),
+  );
+}
+
+/// 注册图鉴模块
+void _registerCodexModule() {
+  getIt.registerLazySingleton<CodexApiService>(
+    () => CodexApiService(getIt<ApiClient>()),
+  );
+
+  getIt.registerFactory<CodexBloc>(
+    () => CodexBloc(apiService: getIt<CodexApiService>()),
   );
 }
 

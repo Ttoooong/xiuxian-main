@@ -53,7 +53,6 @@ class JianghuPage extends StatelessWidget {
               title: Text(t('jianghu.title')),
               bottom: TabBar(
                 isScrollable: true,
-                tabAlignment: TabAlignment.start,
                 tabs: [
                   Tab(text: t('jianghu.tab_overview')),
                   Tab(text: t('jianghu.tab_maps')),

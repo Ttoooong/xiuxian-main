@@ -120,6 +120,9 @@ class _StoryBodyState extends State<_StoryBody> {
 
         final chapters = state.chapters;
 
+        // 首次进入时自动选中第一个已解锁的章节，避免右侧空白
+        _autoSelectChapter(context, chapters);
+
         return Column(
           children: [
             SizedBox(
@@ -141,20 +144,44 @@ class _StoryBodyState extends State<_StoryBody> {
     );
   }
 
+  /// 首次加载后自动选中第一个已解锁章节，并拉取其节点。
+  ///
+  /// 放在 post-frame 回调里，避免在 build 期间触发 setState。
+  void _autoSelectChapter(BuildContext context, List<StoryChapter> chapters) {
+    final parent = context.findAncestorStateOfType<_StoryPageState>();
+    if (parent == null || parent._selectedChapterId != null) return;
+
+    StoryChapter? first;
+    for (final c in chapters) {
+      if (c.unlocked) {
+        first = c;
+        break;
+      }
+    }
+    if (first == null) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      parent.setState(() {
+        parent._selectedChapterId = first.id;
+      });
+      if (parent.mounted) {
+        context.read<StoryBloc>().add(LoadStoryNodes(first.id));
+      }
+    });
+  }
+
   Widget _buildChapterChip(BuildContext context, StoryChapter chapter) {
     final parent = context.findAncestorStateOfType<_StoryPageState>();
-    final selected = parent?._selectedChapterId == chapter.id ||
-        (parent?._selectedChapterId == null &&
-            chapter.unlocked &&
-            _isFirstUnlocked(chapter));
+    final selected = parent?._selectedChapterId == chapter.id;
 
     return Container(
       width: 110,
       margin: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        selected: selected,
-        onSelected: chapter.unlocked
-            ? (_) {
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: chapter.unlocked
+            ? () {
                 parent?.setState(() {
                   parent._selectedChapterId = chapter.id;
                 });
@@ -163,22 +190,57 @@ class _StoryBodyState extends State<_StoryBody> {
                     .add(LoadStoryNodes(chapter.id));
               }
             : null,
-        title: Text(
-          '第${chapter.chapterNo}章',
-          style: const TextStyle(fontSize: 12),
-        ),
-        subtitle: Text(
-          chapter.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppTheme.primaryColor.withValues(alpha: 0.12)
+                : Colors.grey.shade100,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: selected ? AppTheme.primaryColor : Colors.transparent,
+              width: 1.5,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '第${chapter.chapterNo}章',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: chapter.unlocked ? null : Colors.grey,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                chapter.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: chapter.unlocked
+                      ? Colors.grey.shade700
+                      : Colors.grey.shade400,
+                ),
+              ),
+              const SizedBox(height: 4),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(2),
+                child: LinearProgressIndicator(
+                  value: chapter.progress,
+                  minHeight: 3,
+                  backgroundColor: Colors.grey.shade200,
+                  valueColor: const AlwaysStoppedAnimation(Colors.green),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
-  }
-
-  bool _isFirstUnlocked(StoryChapter chapter) {
-    return false;
   }
 
   Widget _buildNodesArea(BuildContext context) {

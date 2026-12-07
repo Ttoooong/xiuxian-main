@@ -57,3 +57,5 @@ server/backups/
 *.swp
 *.swo
 *~
+# 内容包生成产物（由 npm run build:content 重建）
+server/content/dist/

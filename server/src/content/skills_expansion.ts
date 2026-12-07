@@ -1,5 +1,5 @@
 import { SkillDef, SkillEffectType, SkillRarity, SkillType } from './types';
-import { levelTable } from './skills';
+import { levelTable, SKILL_DEFS } from './skills';
 
 /**
  * 武学内容海扩充包（Phase 2）
@@ -351,3 +351,6 @@ export const EXPANSION_SKILL_DEFS: SkillDef[] = [
   // 江湖散功
   ...WANDERING_SEEDS.map((seed, i) => toSkill(seed, undefined, wanderId(i), seed.name)),
 ];
+
+/** 全部武学定义：基础 106 + 扩充 */
+export const ALL_SKILL_DEFS: SkillDef[] = [...SKILL_DEFS, ...EXPANSION_SKILL_DEFS];

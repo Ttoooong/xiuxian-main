@@ -83,7 +83,7 @@ export const SECT_DEFS: SectDef[] = [
     leader: '唐夫人',
     location: '唐家堡',
     motto: '唐门暗器，例不虚发',
-    skillIds: ['skill_tangmen_poison', 'skill_liuxin_needle', 'skill_yufeng_san', 'skill_menbi_shadow'],
+    skillIds: ['skill_tangmen_poison', 'skill_liuxin_needle', 'skill_yufeng_san', 'skill_menbi_shadow', 'skill_tangmen_neidan'],
   },
   {
     id: 'sect_longsun',
@@ -259,7 +259,7 @@ export const SECT_DEFS: SectDef[] = [
     leader: '镇北将军',
     location: '边关',
     motto: '守土有责，寸步不让',
-    skillIds: ['skill_bingbing_quan', 'skill_shenbian_gong', 'skill_tieji_bu', 'skill_pojiang_san'],
+    skillIds: ['skill_bingbing_quan', 'skill_shenbian_gong', 'skill_tieji_bu', 'skill_pojiang_san', 'skill_bingyuan_gong'],
   },
   {
     id: 'sect_beima',

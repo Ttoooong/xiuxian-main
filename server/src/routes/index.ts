@@ -32,6 +32,10 @@ import oauthRoutes from './oauth.routes';
 import devRoutes from './dev.routes';
 import analyticsRoutes from './analytics.routes';
 import uploadRoutes from './upload.routes';
+import wuxingRealmRoutes from './wuxing-realm.routes';
+import jianghuRoutes from './jianghu.routes';
+import storyRoutes from './story.routes';
+import codexRoutes from './codex.routes';
 
 const router = Router();
 
@@ -73,6 +77,11 @@ router.get('/', (req, res) => {
       push: '/push',
       oauth: '/oauth',
       upload: '/upload/:kind',
+      // 武侠内容层
+      'wuxing-realm': '/wuxing-realm',
+      jianghu: '/jianghu',
+      story: '/story',
+      codex: '/codex',
     },
   });
 });
@@ -127,5 +136,11 @@ router.use('/oauth', oauthRoutes);
 router.use('/dev', devRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/upload', uploadRoutes);
+
+// 武侠内容层（Phase 0-3）
+router.use('/wuxing-realm', wuxingRealmRoutes);
+router.use('/jianghu', jianghuRoutes);
+router.use('/story', storyRoutes);
+router.use('/codex', codexRoutes);
 
 export default router;

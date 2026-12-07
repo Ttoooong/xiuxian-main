@@ -14,7 +14,11 @@ export function stableId(skillId: string, index: number): string {
   for (let i = 0; i < s.length; i++) {
     hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
   }
-  return `man_${skillId.replace(/^skill_/, '')}_${hash.toString(36).slice(0, 6)}`;
+  // 索引参与哈希后仍可能与高位碰撞，这里再混入一次索引的独立盐，
+  // 保证不同 index 一定得到不同 id（截断到 6 位 base36 后仍可区分）
+  const salt = (index * 2654435761) >>> 0;
+  const mixed = (hash ^ salt) >>> 0;
+  return `man_${skillId.replace(/^skill_/, '')}_${mixed.toString(36).slice(0, 6)}_${index}`;
 }
 
 /** 秘籍价格按稀有度 */

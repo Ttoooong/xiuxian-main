@@ -141,6 +141,8 @@ export const SKILL_DEFS: SkillDef[] = [
     '玉蜂针淬毒，见血封喉。', '唐门暗器'),
   skill('skill_menbi_shadow', '门壁影', 'sect_tangmen', 'light_skill', 'dodge', 'rare', 4, 10, 145, 0.07,
     '门壁影身法，缩身如壁。', '唐门身法'),
+  skill('skill_tangmen_neidan', '唐门内丹诀', 'sect_tangmen', 'internal', 'qi_rate', 'rare', 5, 10, 170, 0.09,
+    '唐门不传之内丹诀，以毒养功，修炼迅捷。', '唐门内功'),
 
   // ========== 龙孙派 ==========
   skill('skill_longsun_body', '龙孙身法', 'sect_longsun', 'light_skill', 'dodge', 'epic', 8, 10, 255, 0.09,
@@ -301,6 +303,8 @@ export const SKILL_DEFS: SkillDef[] = [
     '铁脊步，稳如铁骑。', '边军身法'),
   skill('skill_pojiang_san', '破疆三式', 'sect_nanbei', 'secret', 'pierce', 'epic', 8, 10, 266, 0.12,
     '破疆三式，专破重甲。', '边军绝学'),
+  skill('skill_bingyuan_gong', '冰原功', 'sect_nanbei', 'internal', 'hp', 'rare', 5, 10, 168, 70,
+    '冰原苦寒之地练就的筋骨，抗寒如铁。', '边军内功'),
 
   // ========== 北马帮 ==========
   skill('skill_beima_gong', '北马功', 'sect_beima', 'internal', 'hp', 'fine', 2, 10, 96, 58,

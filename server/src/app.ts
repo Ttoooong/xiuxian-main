@@ -23,6 +23,8 @@ import { logger } from './utils/logger';
 import { breakthroughRepository } from './models/breakthrough.repository';
 import { sensitiveWordFilter } from './utils/sensitive-filter';
 import { cdnCacheHeaders } from './utils/image';
+import { contentSeeder } from './services/content.seeder';
+import { loadFactionTypeCache, loadSkillCache } from './services/power.service';
 import cron from 'node-cron';
 
 export async function createApp(): Promise<Express> {
@@ -33,6 +35,11 @@ export async function createApp(): Promise<Express> {
   await runMigrations();
   await initBaseData();
   await rbacRepository.initDefaultRoles();
+
+  // 武侠内容层：同步内容包 + 预加载缓存
+  await contentSeeder.syncAll();
+  await loadFactionTypeCache();
+  await loadSkillCache();
 
   // 加载敏感词库并开启热更新监听
   sensitiveWordFilter.initialize();

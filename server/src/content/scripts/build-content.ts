@@ -14,7 +14,7 @@ import fs from 'fs';
 import path from 'path';
 import { SECT_DEFS } from '../sects';
 import { SKILL_DEFS } from '../skills';
-import { EXPANSION_SKILL_DEFS, expansionIds } from '../skills_expansion';
+import { ALL_SKILL_DEFS, expansionIds } from '../skills_expansion';
 import { buildManuals } from '../manuals';
 import { CHAPTER_DEFS, DUNGEON_DEFS, MAP_DEFS } from '../maps';
 import { buildStories } from '../chapters';
@@ -76,7 +76,7 @@ function build(): { pack: ContentPack; errors: string[] } {
   const v = new ValidationErrors();
 
   // ---- 汇总武学 ----
-  const allSkills = [...SKILL_DEFS, ...EXPANSION_SKILL_DEFS];
+  const allSkills = ALL_SKILL_DEFS;
 
   // ---- 汇总秘籍 ----
   const allManuals = buildManuals(allSkills);

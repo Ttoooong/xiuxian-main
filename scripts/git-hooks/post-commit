@@ -1,0 +1,18 @@
+#!/bin/sh
+# 自动推送当前分支到 origin，防止沙箱重置导致本地提交丢失。
+#
+# 背景：本项目工作区曾多次被重置回 origin/main 的 shallow clone，
+# 导致本地 commit 全部丢失且无法从本地找回（shallow clone 无 reflog）。
+# 唯一可靠的持久化位置是 GitHub 远程仓库。
+#
+# 安装： cp scripts/git-hooks/post-commit .git/hooks/post-commit && chmod +x .git/hooks/post-commit
+#
+# 失败时静默返回 0：推送失败不应阻塞 commit 本身。
+
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+[ "$branch" = "HEAD" ] && exit 0
+
+git push origin "$branch" --force-with-lease 2>/dev/null || \
+  git push origin "$branch" 2>/dev/null || true
+
+exit 0

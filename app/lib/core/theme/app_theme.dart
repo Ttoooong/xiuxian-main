@@ -291,4 +291,5 @@ class AppTheme {
   static const Color stepsColor = Color(0xFF4CAF50); // 步数 - 绿色
   static const Color sectColor = Color(0xFF00BCD4); // 宗门 - 青色
   static const Color successColor = Color(0xFF4CAF50); // 成功 - 绿色
+  static const Color errorColor = Color(0xFFE53935); // 错误 - 红色
 }

@@ -41,6 +41,10 @@ export interface BattleRound {
   enemyCritical: boolean;
   playerHp: number;
   enemyHp: number;
+  /** 我方血量上限（用于客户端绘制血条比例） */
+  playerMaxHp: number;
+  /** 敌方血量上限（用于客户端绘制血条比例） */
+  enemyMaxHp: number;
   /** 本回合是否使用了护体/神通等特殊效果 */
   effects: string[];
 }
@@ -211,6 +215,8 @@ export function simulateBattleCore(
         enemyCritical: false,
         playerHp,
         enemyHp,
+        playerMaxHp: player.maxHp,
+        enemyMaxHp: enemy.maxHp,
         effects: playerEffects,
       });
       break;
@@ -246,6 +252,8 @@ export function simulateBattleCore(
       enemyCritical: eCritical,
       playerHp,
       enemyHp,
+      playerMaxHp: player.maxHp,
+      enemyMaxHp: enemy.maxHp,
       effects: [...playerEffects, ...enemyEffects],
     });
   }

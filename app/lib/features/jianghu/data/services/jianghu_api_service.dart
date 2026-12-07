@@ -272,6 +272,8 @@ class BattleRound {
   final bool enemyCritical;
   final int playerHp;
   final int enemyHp;
+  final int playerMaxHp;
+  final int enemyMaxHp;
 
   BattleRound({
     required this.round,
@@ -283,6 +285,8 @@ class BattleRound {
     required this.enemyCritical,
     required this.playerHp,
     required this.enemyHp,
+    required this.playerMaxHp,
+    required this.enemyMaxHp,
   });
 
   factory BattleRound.fromJson(Map<String, dynamic> json) {
@@ -296,6 +300,8 @@ class BattleRound {
       enemyCritical: json['enemyCritical'] as bool? ?? false,
       playerHp: (json['playerHp'] as num?)?.toInt() ?? 0,
       enemyHp: (json['enemyHp'] as num?)?.toInt() ?? 0,
+      playerMaxHp: (json['playerMaxHp'] as num?)?.toInt() ?? 0,
+      enemyMaxHp: (json['enemyMaxHp'] as num?)?.toInt() ?? 0,
     );
   }
 }

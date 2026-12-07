@@ -30,6 +30,10 @@ class BattleLogPanel extends StatelessWidget {
             ? AppTheme.successColor
             : AppTheme.errorColor);
 
+    // 兜底：服务端未返回上限时，取各回合观测到的最大血量作为分母
+    final fallbackPlayer = _observedMaxHp(true);
+    final fallbackEnemy = _observedMaxHp(false);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -57,12 +61,28 @@ class BattleLogPanel extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        ...rounds.map(_buildRound),
+        ...rounds.map(
+          (r) => _buildRound(
+            r,
+            r.playerMaxHp > 0 ? r.playerMaxHp : fallbackPlayer,
+            r.enemyMaxHp > 0 ? r.enemyMaxHp : fallbackEnemy,
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildRound(BattleRound round) {
+  /// 观测到的最大血量（作为进度条分母的兜底）
+  int _observedMaxHp(bool isPlayer) {
+    var max = 1;
+    for (final r in rounds) {
+      final hp = isPlayer ? r.playerHp : r.enemyHp;
+      if (hp > max) max = hp;
+    }
+    return max;
+  }
+
+  Widget _buildRound(BattleRound round, int maxPlayerHp, int maxEnemyHp) {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
@@ -105,6 +125,7 @@ class BattleLogPanel extends StatelessWidget {
                 child: _buildHpBar(
                   '我方',
                   round.playerHp,
+                  maxPlayerHp,
                   AppTheme.stepsColor,
                 ),
               ),
@@ -113,6 +134,7 @@ class BattleLogPanel extends StatelessWidget {
                 child: _buildHpBar(
                   '敌方',
                   round.enemyHp,
+                  maxEnemyHp,
                   AppTheme.errorColor,
                 ),
               ),
@@ -158,7 +180,8 @@ class BattleLogPanel extends StatelessWidget {
     );
   }
 
-  Widget _buildHpBar(String label, int hp, Color color) {
+  Widget _buildHpBar(String label, int hp, int maxHp, Color color) {
+    final denom = maxHp <= 0 ? 1 : maxHp;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -170,7 +193,7 @@ class BattleLogPanel extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(3),
           child: LinearProgressIndicator(
-            value: (hp / 1000).clamp(0.0, 1.0),
+            value: (hp / denom).clamp(0.0, 1.0),
             minHeight: 4,
             backgroundColor: Colors.grey.shade200,
             valueColor: AlwaysStoppedAnimation(color),

@@ -42,6 +42,10 @@ import '../../features/vip/presentation/pages/order_list_page.dart';
 import '../../features/vip/presentation/pages/order_detail_page.dart';
 import '../../features/vip/presentation/pages/coupon_page.dart';
 import '../../features/vip/presentation/pages/invoice_page.dart';
+import '../../features/wuxing_realm/presentation/pages/wuxing_realm_page.dart';
+import '../../features/jianghu/presentation/pages/jianghu_page.dart';
+import '../../features/story/presentation/pages/story_page.dart';
+import '../../features/codex/presentation/pages/codex_page.dart';
 
 /// Bridges AuthBloc stream into a ChangeNotifier for GoRouter's refreshListenable.
 class GoRouterRefreshStream extends ChangeNotifier {

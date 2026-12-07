@@ -44,6 +44,14 @@ import '../../features/moments/presentation/bloc/moments_bloc.dart';
 import '../../features/vip/data/services/vip_api_service.dart';
 import '../../features/vip/presentation/bloc/vip_bloc.dart';
 import '../../features/push/data/services/push_api_service.dart';
+import '../../features/wuxing_realm/data/services/wuxing_realm_api_service.dart';
+import '../../features/wuxing_realm/presentation/bloc/wuxing_realm_bloc.dart';
+import '../../features/jianghu/data/services/jianghu_api_service.dart';
+import '../../features/jianghu/presentation/bloc/jianghu_bloc.dart';
+import '../../features/story/data/services/story_api_service.dart';
+import '../../features/story/presentation/bloc/story_bloc.dart';
+import '../../features/codex/data/services/codex_api_service.dart';
+import '../../features/codex/presentation/bloc/codex_bloc.dart';
 
 /// 全局服务定位器
 final getIt = GetIt.instance;
@@ -79,6 +87,12 @@ Future<void> configureDependencies() async {
   _registerMomentsModule();
   _registerVipModule();
   _registerPushModule();
+
+  // 武侠模块（Phase 1-3）
+  _registerWuxingRealmModule();
+  _registerJianghuModule();
+  _registerStoryModule();
+  _registerCodexModule();
 }
 
 /// 注册核心服务
@@ -346,5 +360,45 @@ void _registerPushModule() {
   );
   getIt.registerLazySingleton<PushService>(
     () => PushService(getIt<PushApiService>()),
+  );
+}
+
+/// 注册武侠境界模块（Phase 3.1）
+void _registerWuxingRealmModule() {
+  getIt.registerLazySingleton<WuxingRealmApiService>(
+    () => WuxingRealmApiService(getIt<ApiClient>()),
+  );
+  getIt.registerFactory<WuxingRealmBloc>(
+    () => WuxingRealmBloc(apiService: getIt<WuxingRealmApiService>()),
+  );
+}
+
+/// 注册江湖模块（Phase 1）
+void _registerJianghuModule() {
+  getIt.registerLazySingleton<JianghuApiService>(
+    () => JianghuApiService(getIt<ApiClient>()),
+  );
+  getIt.registerFactory<JianghuBloc>(
+    () => JianghuBloc(apiService: getIt<JianghuApiService>()),
+  );
+}
+
+/// 注册剧情模块（Phase 3.3）
+void _registerStoryModule() {
+  getIt.registerLazySingleton<StoryApiService>(
+    () => StoryApiService(getIt<ApiClient>()),
+  );
+  getIt.registerFactory<StoryBloc>(
+    () => StoryBloc(apiService: getIt<StoryApiService>()),
+  );
+}
+
+/// 注册图鉴模块（Phase 2）
+void _registerCodexModule() {
+  getIt.registerLazySingleton<CodexApiService>(
+    () => CodexApiService(getIt<ApiClient>()),
+  );
+  getIt.registerFactory<CodexBloc>(
+    () => CodexBloc(apiService: getIt<CodexApiService>()),
   );
 }

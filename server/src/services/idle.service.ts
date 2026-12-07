@@ -1,5 +1,6 @@
 import { contentRepository } from '../models/content.repository';
 import { idleRepository, UserIdleState } from '../models/idle.repository';
+import { userRepository } from '../models/user.repository';
 import { withTransaction } from '../models/database';
 import db from '../models/database';
 import { powerService } from './power.service';
@@ -196,6 +197,11 @@ async function completeDungeonRun(userId: string, dungeonId: string): Promise<vo
   });
 
   await idleRepository.setCultivationExp(userId, state.cultivation_exp + gainedExp);
+
+  // 银两入账（原先只记进 last_reward_json，玩家实际没拿到钱）
+  if (gainedSilver > 0) {
+    await userRepository.addSilver(userId, gainedSilver);
+  }
 
   // 掉落判定
   let dropJson: Array<{ itemId: string; chance: number; qty: number }> = [];

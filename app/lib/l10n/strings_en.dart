@@ -220,6 +220,28 @@ const Map<String, String> enStrings = {
   'home.feedback_error': '\${submit} failed, please \${retry}',
   'home.ranking': 'Ranking',
 
+  // ===== Jianghu (idle wuxia) =====
+  'jianghu.title': 'Jianghu',
+  'jianghu.tab.cultivate': 'Cultivate',
+  'jianghu.tab.dungeon': 'Dungeon',
+  'jianghu.tab.martial_arts': 'Arts',
+  'jianghu.tab.manuals': 'Manuals',
+  'jianghu.stat.power': 'Power',
+  'jianghu.stat.attack': 'Attack',
+  'jianghu.stat.defense': 'Defense',
+  'jianghu.stat.hp': 'HP',
+  'jianghu.stat.qi_rate': 'Qi/min',
+  'jianghu.action.settle': 'Collect',
+  'jianghu.action.challenge': 'Challenge',
+  'jianghu.action.train': 'Train',
+  'jianghu.action.study': 'Study',
+  'jianghu.action.maxed': 'Max',
+  'jianghu.empty.martial_arts': 'No arts learned yet',
+  'jianghu.empty.manuals': 'No manuals yet',
+  'jianghu.dungeon.recommended_power': 'Power',
+  'jianghu.dungeon.duration': 'Time',
+  'jianghu.dungeon.silver': 'Silver',
+
   // ===== Realm =====
   'realm.title': 'Realm',
   'realm.level': 'Realm Level',

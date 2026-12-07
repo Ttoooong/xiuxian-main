@@ -108,6 +108,7 @@ export class IdleController {
           iconPath: skill.icon_path,
           level: o.level,
           maxLevel: skill.max_level,
+          levelCost: skill.level_cost,
           requiredSect: skill.required_sect,
         };
       })

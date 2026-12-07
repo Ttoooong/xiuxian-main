@@ -220,6 +220,28 @@ const Map<String, String> zhStrings = {
   'home.feedback_error': '\${submit}失败，请\${retry}',
   'home.ranking': '排名',
 
+  // ===== 江湖（放置武侠）=====
+  'jianghu.title': '江湖',
+  'jianghu.tab.cultivate': '修炼',
+  'jianghu.tab.dungeon': '副本',
+  'jianghu.tab.martial_arts': '武学',
+  'jianghu.tab.manuals': '秘籍',
+  'jianghu.stat.power': '战力',
+  'jianghu.stat.attack': '攻击',
+  'jianghu.stat.defense': '防御',
+  'jianghu.stat.hp': '气血',
+  'jianghu.stat.qi_rate': '修为/分',
+  'jianghu.action.settle': '结算收益',
+  'jianghu.action.challenge': '挑战',
+  'jianghu.action.train': '修炼',
+  'jianghu.action.study': '研习',
+  'jianghu.action.maxed': '已满',
+  'jianghu.empty.martial_arts': '尚未习得任何武学',
+  'jianghu.empty.manuals': '尚未拥有秘籍',
+  'jianghu.dungeon.recommended_power': '推荐战力',
+  'jianghu.dungeon.duration': '时长',
+  'jianghu.dungeon.silver': '银两',
+
   // ===== 境界 =====
   'realm.title': '境界',
   'realm.level': '境界等级',

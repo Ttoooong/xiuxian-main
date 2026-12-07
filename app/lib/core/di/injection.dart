@@ -44,6 +44,8 @@ import '../../features/moments/presentation/bloc/moments_bloc.dart';
 import '../../features/vip/data/services/vip_api_service.dart';
 import '../../features/vip/presentation/bloc/vip_bloc.dart';
 import '../../features/push/data/services/push_api_service.dart';
+import '../../features/jianghu/data/services/jianghu_api_service.dart';
+import '../../features/jianghu/presentation/bloc/jianghu_bloc.dart';
 
 /// 全局服务定位器
 final getIt = GetIt.instance;
@@ -67,6 +69,7 @@ Future<void> configureDependencies() async {
   _registerSectModule();
   _registerSkillModule();
   _registerRealmModule();
+  _registerJianghuModule();
   _registerPillModule();
   _registerAchievementModule();
   _registerNotificationModule();
@@ -224,9 +227,19 @@ void _registerRealmModule() {
   );
 }
 
+/// 注册江湖模块（放置武侠）
+void _registerJianghuModule() {
+  getIt.registerLazySingleton<JianghuApiService>(
+    () => JianghuApiService(getIt<ApiClient>()),
+  );
+
+  getIt.registerFactory<JianghuBloc>(
+    () => JianghuBloc(apiService: getIt<JianghuApiService>()),
+  );
+}
+
 /// 注册灵丹模块
-void _registerPillModule() {
-  getIt.registerLazySingleton<PillApiService>(
+void _registerPillModule() {  getIt.registerLazySingleton<PillApiService>(
     () => PillApiService(getIt<ApiClient>()),
   );
 }

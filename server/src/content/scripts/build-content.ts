@@ -257,7 +257,7 @@ function main(): void {
     process.exit(1);
   }
 
-  const outDir = path.join(__dirname, '..', 'dist');
+  const outDir = path.join(__dirname, '..', '..', '..', 'content', 'dist');
   fs.mkdirSync(outDir, { recursive: true });
   const outFile = path.join(outDir, 'content-pack.json');
   fs.writeFileSync(outFile, JSON.stringify(pack, null, 2), 'utf8');

@@ -452,6 +452,25 @@ const migrations: Migration[] = [
       try { await db.exec('ALTER TABLE user_settings DROP COLUMN marketing_push'); } catch { /* ignore */ }
     },
   },
+  {
+    version: 14,
+    name: 'wuxing_content_layer',
+    up: async () => {
+      // 武侠内容层 + 境界体系 + 放置内核的表（只新建表，不改既有表，天然幂等）
+      const fs = await import('fs');
+      const path = await import('path');
+      const sqlPath = path.join(__dirname, '../../migrations/006_wuxing_content.sql');
+      if (!fs.existsSync(sqlPath)) {
+        console.warn('[migration 14] 006_wuxing_content.sql not found, skipping');
+        return;
+      }
+      const sql = stripSqlComments(fs.readFileSync(sqlPath, 'utf8'));
+      await execSqlBatch(sql);
+    },
+    down: async () => {
+      console.log('Migration 14 rollback: no-op (仅新建表)');
+    },
+  },
 ];
 
 export function addMigration(migration: Migration): void {

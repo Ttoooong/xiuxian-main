@@ -305,6 +305,22 @@ GoRouter createRouter(AuthBloc authBloc) {
         path: '/admin/audit',
         builder: (context, state) => const AdminAuditPage(),
       ),
+      GoRoute(
+        path: '/wuxing-realm',
+        builder: (context, state) => const WuxingRealmPage(),
+      ),
+      GoRoute(
+        path: '/jianghu',
+        builder: (context, state) => const JianghuPage(),
+      ),
+      GoRoute(
+        path: '/story',
+        builder: (context, state) => const StoryPage(),
+      ),
+      GoRoute(
+        path: '/codex',
+        builder: (context, state) => const CodexPage(),
+      ),
     ],
   );
 

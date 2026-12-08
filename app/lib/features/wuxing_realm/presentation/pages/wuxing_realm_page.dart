@@ -225,7 +225,7 @@ class _WuxingRealmBody extends StatelessWidget {
             Text(
               info.isMax
                   ? t('wuxing_realm.max_reached')
-                  : t('wuxing_realm.exp_to_next',
+                  : tf('wuxing_realm.exp_to_next',
                       {'need': (need - info.cultivationExp).clamp(0, need).toStringAsFixed(0)}),
               style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
             ),
@@ -263,7 +263,11 @@ class _WuxingRealmBody extends StatelessWidget {
       );
     }
 
-    final next = info.next!;
+    final next = info.next;
+    if (next == null) {
+      // 服务端未返回下一境界（理论上仅在满境界时发生），按满境界处理
+      return const SizedBox.shrink();
+    }
     final rate = info.nextRate ?? next.successRate;
 
     return Card(

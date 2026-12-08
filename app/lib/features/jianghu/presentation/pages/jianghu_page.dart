@@ -239,7 +239,7 @@ class _JianghuBody extends StatelessWidget {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          t('jianghu.offline_hours',
+                          tf('jianghu.offline_hours',
                               {'hours': settle.offlineHours.toStringAsFixed(2)}),
                           style: TextStyle(
                             fontSize: 12,

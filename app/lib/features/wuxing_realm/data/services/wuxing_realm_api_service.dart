@@ -44,10 +44,14 @@ class WuxingRealmApiService {
   }
 
   /// 结算放置收益
+  ///
+  /// 服务端返回 `{ settle: {...}, realm: {...} }`，此处只取 settle 部分。
   Future<SettleOutcome> settle() async {
     final response = await _apiClient.get('/wuxing-realm/settle');
     final data = response.data['data'] as Map<String, dynamic>;
-    return SettleOutcome.fromJson(data);
+    return SettleOutcome.fromJson(
+      (data['settle'] as Map?)?.cast<String, dynamic>() ?? {},
+    );
   }
 }
 

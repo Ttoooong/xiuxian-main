@@ -516,9 +516,55 @@ class _PracticeTab extends StatelessWidget {
                 const SizedBox(width: 56), // 占位保持对齐
               ],
             ),
+            const SizedBox(height: 20),
+            _buildSectionDivider(t('jianghu.section_title')),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildActionButton(
+                    Icons.public, t('jianghu.nav_jianghu'), AppTheme.sectColor, () {
+                  context.push('/jianghu');
+                }),
+                _buildActionButton(
+                    Icons.auto_awesome, t('jianghu.nav_realm'), AppTheme.realmColor,
+                    () {
+                  context.push('/wuxing-realm');
+                }),
+                _buildActionButton(
+                    Icons.auto_stories, t('jianghu.nav_story'), Colors.teal, () {
+                  context.push('/story');
+                }),
+                _buildActionButton(
+                    Icons.menu_book, t('jianghu.nav_codex'), Colors.deepPurple, () {
+                  context.push('/codex');
+                }),
+              ],
+            ),
           ],
         ),
       ),
+    );
+  }
+
+  /// 分组标题（带左侧竖线）
+  Widget _buildSectionDivider(String title) {
+    return Row(
+      children: [
+        Container(
+          width: 3,
+          height: 14,
+          decoration: BoxDecoration(
+            color: AppTheme.realmColor,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+      ],
     );
   }
 
@@ -530,6 +576,7 @@ class _PracticeTab extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Container(
               width: 56,
@@ -541,7 +588,16 @@ class _PracticeTab extends StatelessWidget {
               child: Icon(icon, color: color),
             ),
             const SizedBox(height: 8),
-            Text(label, style: const TextStyle(fontSize: 12)),
+            SizedBox(
+              width: 68,
+              child: Text(
+                label,
+                style: const TextStyle(fontSize: 12),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            ),
           ],
         ),
       ),

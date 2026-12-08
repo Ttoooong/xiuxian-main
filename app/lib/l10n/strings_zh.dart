@@ -666,6 +666,11 @@ const Map<String, String> zhStrings = {
 
   // ===== 江湖（Phase 1）=====
   'jianghu.title': '江湖',
+  'jianghu.section_title': '江湖风云',
+  'jianghu.nav_jianghu': '江湖',
+  'jianghu.nav_realm': '境界',
+  'jianghu.nav_story': '风云',
+  'jianghu.nav_codex': '图鉴',
   'jianghu.tab_overview': '状态',
   'jianghu.tab_maps': '地图副本',
   'jianghu.tab_martial_arts': '我的武学',

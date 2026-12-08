@@ -666,6 +666,11 @@ const Map<String, String> enStrings = {
 
   // ===== Jianghu (Phase 1) =====
   'jianghu.title': 'Jianghu',
+  'jianghu.section_title': 'Martial World',
+  'jianghu.nav_jianghu': 'World',
+  'jianghu.nav_realm': 'Realm',
+  'jianghu.nav_story': 'Story',
+  'jianghu.nav_codex': 'Codex',
   'jianghu.tab_overview': 'Status',
   'jianghu.tab_maps': 'Maps',
   'jianghu.tab_martial_arts': 'My Arts',
